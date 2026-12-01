@@ -27,6 +27,96 @@ const json = (body: unknown, status = 200, cache = "no-store") =>
     headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache },
   });
 
+class GitHubReleaseError extends Error {
+  constructor(response: Response) {
+    const { status, headers } = response;
+    const backoff = headers.has("Retry-After");
+    const rateLimited =
+      status === 429 ||
+      (status === 403 && (backoff || headers.get("X-RateLimit-Remaining") === "0"));
+    super(`GitHub releases HTTP ${status}${rateLimited ? " (rate limited)" : ""}`);
+    this.retryable = !backoff && [500, 502, 503, 504].includes(status);
+  }
+
+  readonly retryable: boolean;
+}
+
+async function fetchReleasePage(
+  url: string,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  cache?: "no-store",
+) {
+  const response = await fetch(url, {
+    headers,
+    signal,
+    redirect: "manual",
+    ...(cache
+      ? { cache }
+      : { cf: { cacheEverything: true, cacheTtlByStatus: { "200": 300, "300-599": -1 } } }),
+  });
+  if (response.ok) return response;
+  const error = new GitHubReleaseError(response);
+  void response.body?.cancel().catch(() => {});
+  throw error;
+}
+
+async function fetchReleasePageWithRetry(
+  url: string,
+  headers: Record<string, string>,
+  deadline: AbortSignal,
+  useRetry: () => void,
+) {
+  const primary = new AbortController();
+  const retry = new AbortController();
+  const request = async (controller: AbortController, cache?: "no-store") => ({
+    controller,
+    response: await fetchReleasePage(
+      url,
+      headers,
+      AbortSignal.any([deadline, controller.signal]),
+      cache,
+    ),
+  });
+  const canRetry = (error: unknown) =>
+    !deadline.aborted && (!(error instanceof GitHubReleaseError) || error.retryable);
+  const initial = request(primary).catch((error: unknown) => ({ error }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"no-store">((resolve) => {
+    timer = setTimeout(() => resolve("no-store"), 2_000);
+  });
+  const retryMode = Promise.race([
+    initial.then((result) => ("error" in result && canRetry(result.error) ? "cached" : "skip")),
+    slow,
+  ]);
+
+  let winner: AbortController | undefined;
+  try {
+    const result = await Promise.any([
+      initial.then((result) => {
+        if ("error" in result && canRetry(result.error)) throw result.error;
+        return result;
+      }),
+      retryMode.then((mode) => {
+        if (mode === "skip") return initial;
+        deadline.throwIfAborted();
+        useRetry();
+        return request(retry, mode === "no-store" ? mode : undefined);
+      }),
+    ]).catch((failure: AggregateError) => {
+      deadline.throwIfAborted();
+      throw failure.errors[1];
+    });
+    if ("error" in result) throw result.error;
+    winner = result.controller;
+    return result.response;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (winner !== primary) primary.abort();
+    if (winner !== retry) retry.abort();
+  }
+}
+
 async function releases(env: Env): Promise<Release[]> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPO)) throw new Error("invalid repository");
   const headers: Record<string, string> = {
@@ -36,26 +126,16 @@ async function releases(env: Env): Promise<Release[]> {
   };
   if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
   let latest: Release | undefined;
+  let retryAvailable = true;
   // Leave time to return the fallback before the client's five-second deadline.
   const signal = AbortSignal.timeout(4_000);
   for (let page = 1; page <= 10; page++) {
-    const response = await fetch(
-      `https://api.github.com/repos/${env.GITHUB_REPO}/releases?per_page=100&page=${page}`,
-      {
-        headers,
-        signal,
-        redirect: "manual",
-        // Reuse public GitHub responses across clients; never cache a rate-limit failure.
-        cf: { cacheEverything: true, cacheTtlByStatus: { "200": 300, "300-599": -1 } },
-      },
-    );
-    if (!response.ok) {
-      console.warn("GitHub release lookup failed", {
-        status: response.status,
-        rateLimitRemaining: response.headers.get("X-RateLimit-Remaining"),
-      });
-      throw new Error("GitHub unavailable");
-    }
+    const url = `https://api.github.com/repos/${env.GITHUB_REPO}/releases?per_page=100&page=${page}`;
+    const response = retryAvailable
+      ? await fetchReleasePageWithRetry(url, headers, signal, () => {
+          retryAvailable = false;
+        })
+      : await fetchReleasePage(url, headers, signal);
     const value: unknown = await response.json();
     if (
       !Array.isArray(value) ||
@@ -129,7 +209,13 @@ export default monitor({
           degraded("update.upstream.fetch", error);
         }
         // Never log request URLs, identities, credentials, or upstream bodies.
-        console.warn("Release lookup unavailable", error instanceof Error ? error.name : "unknown");
+        const failure =
+          error instanceof GitHubReleaseError
+            ? error.message
+            : error instanceof Error
+              ? error.name
+              : "unknown";
+        console.warn("Release lookup unavailable", failure);
         /* Keep announcements available when releases are unknown. */
       }
     }

@@ -664,6 +664,47 @@ void test("missing and invalid parents create isolated local traces without trus
 });
 
 // @concord-implements docs/feature/updates/use-case/check-updates.md
+void test("recovers a stalled GitHub request and reports a terminal rate limit in workerd", async () => {
+  const capture = observation((envelopes) => errorItems(envelopes).length > 0);
+  const { promise: hold, resolve: releaseUpstream } = Promise.withResolvers();
+  let requests = 0;
+  let rateLimited = false;
+  const mf = runtime(async (request) => {
+    if (new URL(request.url).hostname !== "api.github.com") return capture.receive(request);
+    requests++;
+    if (rateLimited)
+      return new Response("PRIVATE_UPSTREAM_BODY", {
+        status: 403,
+        headers: { "X-RateLimit-Remaining": "0" },
+      });
+    if (requests === 1) await hold;
+    return Response.json([release]);
+  }, telemetry);
+  try {
+    await mf.ready;
+    const recovered = await mf.dispatchFetch("https://worker.test/", {
+      signal: AbortSignal.timeout(5_000),
+    });
+    assert.equal((await recovered.json()).latestVersion, "0.0.1");
+    assert.equal(requests, 2);
+
+    rateLimited = true;
+    const degraded = await mf.dispatchFetch("https://another-worker.test/");
+    assert.equal(degraded.status, 200);
+    assert.equal((await degraded.json()).latestVersion, null);
+    assert.equal(requests, 3);
+    await capture.wait();
+    const [error] = errorItems(capture.envelopes);
+    assert.equal(error.exception.values[0].value, "GitHub releases HTTP 403 (rate limited)");
+    assert.equal(error.tags["http.status_code"], 200);
+    assert.ok(!capture.envelopes.join("\n").includes("PRIVATE_UPSTREAM_BODY"));
+  } finally {
+    releaseUpstream();
+    await mf.dispose();
+  }
+});
+
+// @concord-implements docs/feature/updates/use-case/check-updates.md
 void test("upstream timeout returns the degraded manifest within the five-second client deadline", async () => {
   const capture = observation(
     (envelopes) =>
@@ -673,8 +714,10 @@ void test("upstream timeout returns the degraded manifest within the five-second
   const hold = new Promise((resolve) => {
     releaseUpstream = resolve;
   });
+  let requests = 0;
   const mf = runtime(async (request) => {
     if (new URL(request.url).hostname === "api.github.com") {
+      requests++;
       await hold;
       return Response.json([release]);
     }
@@ -693,6 +736,7 @@ void test("upstream timeout returns the degraded manifest within the five-second
     const manifest = await response.json();
     assert.equal(manifest.latestVersion, null);
     assert.ok(Array.isArray(manifest.announcements));
+    assert.equal(requests, 2);
     await capture.wait();
     const spans = spanItems(capture.envelopes);
     const cache = spans.find((span) => span.name === "update.cache.read");

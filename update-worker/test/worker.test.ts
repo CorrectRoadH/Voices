@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import worker from "../src/index.ts";
 import content from "../content/announcements.json";
-import { buildManifest, validateAnnouncements } from "../src/manifest.ts";
+import { buildManifest, type Manifest, validateAnnouncements } from "../src/manifest.ts";
 vi.mock("../content/announcements.json", () => ({
   default: [
     {
@@ -42,6 +42,7 @@ const notice = {
 };
 afterEach(async () => {
   await Promise.all(pending.splice(0));
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -109,6 +110,85 @@ describe("update worker", () => {
     expect(m.announcements).toHaveLength(1);
     expect(buildManifest([], [notice]).announcements).toEqual([notice]);
   });
+  it("retries a transient upstream status once without skipping a release page", async () => {
+    const upstream = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json([release("v1.0.0")], {
+          headers: { Link: '<https://api.github.com/next>; rel="next"' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("Unavailable", { status: 502 }))
+      .mockResolvedValueOnce(Response.json([release("v2.0.0")]));
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await worker.fetch(new Request("https://updates.example/"), env, ctx);
+    expect((await response.json<Manifest>()).latestVersion).toBe("2.0.0");
+    expect(upstream.mock.calls.map(([url]) => new URL(url).searchParams.get("page"))).toEqual([
+      "1",
+      "2",
+      "2",
+    ]);
+  });
+  it("shares the retry budget across pages after recovering a connection failure", async () => {
+    const upstream = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("connection reset"))
+      .mockResolvedValueOnce(
+        Response.json([release("v1.0.0")], {
+          headers: { Link: '<https://api.github.com/next>; rel="next"' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await worker.fetch(new Request("https://updates.example/"), env, ctx);
+    const manifest = await response.json<Manifest>();
+    expect(manifest.latestVersion).toBeNull();
+    expect(manifest.announcements).toEqual([notice]);
+    expect(upstream.mock.calls.map(([url]) => new URL(url).searchParams.get("page"))).toEqual([
+      "1",
+      "1",
+      "2",
+    ]);
+  });
+  it.each([
+    { status: 403, headers: new Headers({ "X-RateLimit-Remaining": "0" }) },
+    { status: 429, headers: new Headers({ "Retry-After": "60" }) },
+    { status: 503, headers: new Headers({ "Retry-After": "60" }) },
+  ])("does not retry upstream $status when instructed to back off", async (init) => {
+    const upstream = vi.fn().mockResolvedValue(new Response(null, init));
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await worker.fetch(new Request("https://updates.example/"), env, ctx);
+    expect(response.status).toBe(200);
+    expect((await response.json<Manifest>()).latestVersion).toBeNull();
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+  it.each(["original", "retry"])(
+    "serves the %s when the first upstream attempt is still pending at two seconds",
+    async (winner) => {
+      vi.useFakeTimers();
+      const attempt = (name: string, delay: number) =>
+        new Promise<Response>((resolve) => {
+          if (winner === name) setTimeout(() => resolve(Response.json([release("v1.0.0")])), delay);
+        });
+      const upstream = vi
+        .fn()
+        .mockImplementationOnce(() => attempt("original", 2_100))
+        .mockImplementationOnce(() => attempt("retry", 100));
+      vi.stubGlobal("fetch", upstream);
+
+      const result = worker.fetch(new Request("https://updates.example/"), env, ctx);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(upstream).toHaveBeenCalledTimes(2);
+      expect(upstream.mock.calls[0][1].cache).toBeUndefined();
+      expect(upstream.mock.calls[1][1].cache).toBe("no-store");
+      await vi.advanceTimersByTimeAsync(100);
+      expect((await (await result).json<Manifest>()).latestVersion).toBe("1.0.0");
+      expect(upstream.mock.calls[winner === "original" ? 1 : 0][1].signal.aborted).toBe(true);
+    },
+  );
   it("paginates before selecting the maximum, refusing incomplete history", async () => {
     const mock = vi
       .fn()

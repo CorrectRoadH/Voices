@@ -40,11 +40,11 @@ Manifest 字段：
 
 不使用 cookie。GET 可选统计参数按 [统计与部署方案](telemetry.md) 验证，统计写入不影响 manifest。允许跨域读取。
 
-GITHUB_REPO 为部署配置 CorrectRoadH/Voices，GITHUB_TOKEN 为可选服务端 secret。GitHub 各页共用 4 秒期限，不跟随重定向。Go 客户端的 5 秒 HTTP 期限还要覆盖 Worker 处理和响应传输。
+GITHUB_REPO 为部署配置 CorrectRoadH/Voices，GITHUB_TOKEN 为可选服务端 secret。GitHub 各页及重试共用 4 秒期限，不跟随重定向。整次查询最多增加一次同页请求：等待响应头 2 秒后可并行尝试一次，使用先返回的可用响应；网络错误或未要求等待的 500、502、503、504 可立即重试。收到限流、重定向或要求等待的响应不发起重试。Go 客户端的 5 秒 HTTP 期限还要覆盖 Worker 处理和响应传输。
 
 每页100条，最多10页；仍有下一页则返回未知版本，不从不完整集合推断最大版本。过滤 draft、prerelease 和非法 tag，按数值取最大稳定版本。
 
-GitHub 上游 HTTP 200 响应通过 Cloudflare fetch 缓存5分钟，重定向和错误响应不缓存。缓存按公开上游 URL 复用，不包含客户端统计参数。Cloudflare Cache API 另缓存成功版本快照5分钟，缓存故障不影响上游成功结果。公告每次请求重新过滤，HTTP 响应 no-store。GitHub 失败返回 null 版本和有效公告，HTTP 200。
+常规 GitHub 请求的 HTTP 200 响应通过 Cloudflare fetch 缓存 5 分钟，重定向和错误响应不缓存。缓存按公开上游 URL 复用，不包含客户端统计参数。因等待响应头而并行发起的请求使用 `cache: no-store`，避免继续等待同一个缓存填充。Cloudflare Cache API 另缓存成功版本快照 5 分钟，缓存故障不影响上游成功结果。公告每次请求重新过滤，HTTP 响应 no-store。GitHub 失败返回 null 版本和有效公告，HTTP 200。
 
 公告来自 `content/announcements.json`，随 Worker 部署。字段 id、title、body、severity、publishedAt、expiresAt、link 必须完整；后两项可为 null。
 
