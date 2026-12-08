@@ -234,9 +234,12 @@
  * iOS zooms the page when a focused field is smaller than 16px. Text entry on
  * narrow or touch screens is therefore at least 16px. This rule is unlayered on
  * purpose so it beats component utilities such as `md:text-sm` (a landscape
- * phone is wider than `md`) and `NativeSelect`'s `text-sm`.
+ * phone is wider than `md`) and `NativeSelect`'s `text-sm`. The short-landscape
+ * condition also covers a landscape phone whose browser reports a fine pointer
+ * (and headless browsers without touch emulation); a desktop window that short
+ * merely gets the mobile 16px size.
  */
-@media (max-width: 767px), (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse), (orientation: landscape) and (max-height: 500px) {
   input:not(
     [type="checkbox"],
     [type="radio"],
