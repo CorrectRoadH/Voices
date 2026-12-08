@@ -15,7 +15,9 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   };
   await app.open();
   await signIn();
-  await expect(screen.getByRole("button", { name: "导入录音" }).first()).toBeVisible();
+  await expect(
+    browser.locator(".page-heading").getByRole("button", { name: "导入录音", exact: true }),
+  ).toBeVisible();
   await browser.goto(base + path);
   await agent.act("打开第一段以原文开头的消息的更多操作菜单，选择这组发言。");
   await expect(screen.getByText("已选 5 段", { exact: true })).toBeVisible();
@@ -37,7 +39,9 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   await agent.act("在多选模式中勾选正文为句子110。的消息，保留其他已选段。");
   await expect(screen.getByText("已选 3 段", { exact: true })).toBeVisible();
   await browser.locator(`#segment-${ids[0]} .segment-text`).click({ modifiers: ["Shift"] });
-  await expect(screen.getByText("每次最多选择 100 段。", { exact: true }).first()).toBeVisible();
+  await expect(
+    browser.locator("[data-slot=toast-description]").filter({ hasText: /^每次最多选择 100 段。$/ }),
+  ).toBeVisible();
   await expect(screen.getByText("已选 3 段", { exact: true })).toBeVisible();
   // Only the OS clipboard boundary is replaced; generation and persistence are real.
   const denyClipboard = async () => {
@@ -57,7 +61,9 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   await agent.act("复制当前多选的引用；如果出现手动复制窗口就停下，不要关闭。");
   const manual = screen.getByRole("dialog", { name: "手动复制", exact: true });
   await expect(manual).toBeVisible();
-  const markdown = await manual.getByRole("textbox").inputValue();
+  const markdown = await manual
+    .getByRole("textbox", { name: "引用内容", exact: true })
+    .inputValue();
   expect(markdown).toContain("原文 \\[括号\\] \\*星号\\* &lt;标签&gt; &amp;amp;");
   expect(markdown).not.toContain("来源");
   expect(markdown).not.toContain("transcriptions/");
@@ -95,7 +101,7 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   await app.screenshot("手机多选工具栏与气泡外勾选");
   await screen.getByRole("button", { name: "复制文字", exact: true }).click();
   await expect(manual).toBeVisible();
-  const plain = await manual.getByRole("textbox").inputValue();
+  const plain = await manual.getByRole("textbox", { name: "引用内容", exact: true }).inputValue();
   expect(plain).toContain("原文 [括号] *星号* <标签> &amp;");
   expect(plain).not.toContain("/q/");
   expect(plain.split("〔中间有省略〕")).toHaveLength(3);
@@ -174,9 +180,11 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   await screen.getByRole("button", { name: "复制引用", exact: true }).click();
   await expect(screen.getByText("已选 1 段", { exact: true })).toBeVisible();
   await expect(
-    browser.locator(".reference-toolbar").getByRole("button", { name: "复制引用" }),
+    browser.locator(".selection-toolbar").getByRole("button", { name: "复制引用", exact: true }),
   ).toBeEnabled();
-  await expect(screen.getByText("测试暂不可用").first()).toBeVisible();
+  await expect(
+    browser.locator("[data-slot=toast-description]").filter({ hasText: "测试暂不可用" }),
+  ).toBeVisible();
   await browser.unroute(`**/api/v1/transcriptions/${tid}/references`);
   let started = false;
   let release = () => {};
@@ -196,8 +204,13 @@ test("Obsidian 多段短引用、登录返回、跨分页与复制取消", async
   try {
     await screen.getByRole("button", { name: "复制引用", exact: true }).click();
     await expect.poll(() => started).toBe(true);
-    await screen.getByRole("link", { name: "录音库", exact: true }).first().click();
-    await expect(screen.getByRole("button", { name: "导入录音" }).first()).toBeVisible();
+    await browser
+      .locator(".detail-heading")
+      .getByRole("link", { name: "录音库", exact: true })
+      .click();
+    await expect(
+      browser.locator(".page-heading").getByRole("button", { name: "导入录音", exact: true }),
+    ).toBeVisible();
   } finally {
     release();
   }

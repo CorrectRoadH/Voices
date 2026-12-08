@@ -30,8 +30,8 @@ test("服务器配置自动保存、密钥清除、失败重试与并发冲突",
     "saved",
   );
   await expect(screen.getByText("已保存，等待重启生效", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", { name: "清除 Soniox 密钥" })).toBeVisible();
-  await expect(screen.getByRole("button", { name: "清除 LLM 密钥" })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "清除 Soniox 密钥", exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "清除 LLM 密钥", exact: true })).toBeVisible();
   await browser.reload();
   await expect(screen.getByLabel("模型名称")).toHaveValue("browser-model");
   // 修改普通字段时保留已保存的密钥。
@@ -99,7 +99,7 @@ test("服务器配置自动保存、密钥清除、失败重试与并发冲突",
     "saved",
   );
   await expect(screen.getByLabel("模型名称", { exact: true })).toHaveValue("browser-model");
-  await expect(screen.getByRole("button", { name: "清除 LLM 密钥" })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "清除 LLM 密钥", exact: true })).toBeVisible();
   await browser.unroute("**/api/v1/admin/server-settings");
   // 网络失败保留草稿，仅显式重试重新发送。
   let failures = 0;
@@ -118,8 +118,9 @@ test("服务器配置自动保存、密钥清除、失败重试与并发冲突",
     browser.locator("[data-slot=toast-description]").filter({ hasText: "网络连接中断或请求超时" }),
   ).toBeVisible();
   await browser
-    .locator("[data-slot=toast][data-type=error] [data-slot=toast-close]")
-    .first()
+    .locator("[data-slot=toast][data-type=error]")
+    .filter({ hasText: "网络连接中断或请求超时" })
+    .getByRole("button", { name: "关闭提示", exact: true })
     .click();
   await new Promise<void>((resolve) => setTimeout(resolve, 1100));
   expect(failures).toBe(1);
@@ -161,5 +162,5 @@ test("服务器配置自动保存、密钥清除、失败重试与并发冲突",
   await expect(screen.getByRole("link", { name: "服务器设置" })).toHaveCount(0);
   expect((await api(browser, "/admin/server-settings")).status).toBe(403);
   await browser.goto(base + "/admin/server");
-  await expect(screen.getByRole("heading", { name: "录音库" })).toBeVisible();
+  await expect(screen.getByRole("heading", { name: "录音库", exact: true })).toBeVisible();
 });

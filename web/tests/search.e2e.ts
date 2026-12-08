@@ -12,7 +12,7 @@ test("跨页正文搜索与桌面手机句子定位", async ({ app, agent, brows
     fixture("VOICES_TEST_URL") + fixture("VOICES_SEARCH_PATH").split("/transcriptions/")[0];
   const targetId = fixture("VOICES_SEARCH_TARGET");
   await browser.goto(url);
-  await expect(screen.getByRole("combobox", { name: "搜索转写正文" })).toBeVisible();
+  await expect(screen.getByRole("combobox", { name: "搜索转写正文", exact: true })).toBeVisible();
   await expect(browser.locator(`#segment-${targetId}`)).toHaveCount(0);
   const initialCount = await browser.locator(".segments > .segment").count();
   await browser.evaluate(() => {
@@ -89,7 +89,9 @@ test("跨页正文搜索与桌面手机句子定位", async ({ app, agent, brows
   await browser.locator('.transcript-search button[aria-label="下一个匹配片段"]').click();
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("1 / 2");
   await screen.getByRole("button", { name: "下一个匹配片段", exact: true }).click();
-  await expect(screen.getByRole("combobox", { name: "搜索转写正文" })).toHaveValue("自动思维");
+  await expect(screen.getByRole("combobox", { name: "搜索转写正文", exact: true })).toHaveValue(
+    "自动思维",
+  );
   expect(
     await browser.evaluate(() => {
       const probe = (
@@ -142,32 +144,36 @@ test("跨页正文搜索与桌面手机句子定位", async ({ app, agent, brows
     .toBeCloseTo(11.08, 2);
   expect(await browser.evaluate(() => document.querySelector("audio")!.paused)).toBe(true);
   await app.screenshot("正文搜索定位");
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).click();
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).click();
   await expect(screen.getByRole("option")).toHaveCount(2);
   await browser.keyboard.press("ArrowDown");
   await browser.keyboard.press("Enter");
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("1 / 2");
-  await expect(screen.getByRole("combobox", { name: "搜索转写正文" })).toHaveValue("自动思维");
+  await expect(screen.getByRole("combobox", { name: "搜索转写正文", exact: true })).toHaveValue(
+    "自动思维",
+  );
   await screen.getByRole("button", { name: "下一个匹配片段", exact: true }).click();
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).click();
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).click();
   await screen.getByRole("option").first().click();
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("1 / 2");
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).click();
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).click();
   await browser.keyboard.press("ArrowDown");
   await browser.keyboard.press("Shift+Enter");
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("2 / 2");
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).fill("auto.[");
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).fill("auto.[");
   await expect(browser.locator(`#segment-${targetId} mark`)).toHaveCount(1);
   await expect(browser.locator(`#segment-${targetId} mark`)).toHaveText("Auto.[");
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).fill("不存在的关键词");
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).fill("不存在的关键词");
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("没有匹配片段");
-  await expect(screen.getByRole("button", { name: "下一个匹配片段" })).toBeDisabled();
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).fill("句子");
+  await expect(screen.getByRole("button", { name: "下一个匹配片段", exact: true })).toBeDisabled();
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).fill("句子");
   await expect(screen.getByRole("option")).toHaveCount(30);
-  await screen.getByRole("button", { name: "显示更多结果" }).click();
+  await screen.getByRole("button", { name: "显示更多结果", exact: true }).click();
   await expect(screen.getByRole("option")).toHaveCount(60);
   await browser.keyboard.press("Escape");
-  await expect(screen.getByRole("combobox", { name: "搜索转写正文" })).toHaveValue("句子");
+  await expect(screen.getByRole("combobox", { name: "搜索转写正文", exact: true })).toHaveValue(
+    "句子",
+  );
   await browser.keyboard.press("Escape");
   await expect(browser.locator("mark")).toHaveCount(0);
   await browser.goto(`${url}?segment=${targetId}`);
@@ -205,8 +211,8 @@ test("跨页正文搜索与桌面手机句子定位", async ({ app, agent, brows
   await noOverflow(browser);
   await app.screenshot("手机句子定位");
   await browser.emulateMedia({ colorScheme: "dark" });
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).click();
-  await screen.getByRole("combobox", { name: "搜索转写正文" }).fill("自动思维");
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).click();
+  await screen.getByRole("combobox", { name: "搜索转写正文", exact: true }).fill("自动思维");
   await expect(screen.getByRole("option")).toHaveCount(2);
   await noOverflow(browser);
   await expect(screen.getByRole("option").first()).toBeVisible();
