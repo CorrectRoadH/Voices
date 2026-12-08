@@ -65,6 +65,7 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Toaster } from "@/components/ui/toast";
+import { PwaStatus } from "@/components/pwa-status";
 import { Separator } from "@/components/ui/separator";
 import { ErrorBox, Loading, EmptyState } from "@/components/shared";
 import { LibraryPage } from "@/pages/library";
@@ -653,6 +654,7 @@ export default function App() {
       <BrowserRouter basename={basePath(import.meta.env.BASE_URL) || "/"}>
         <TooltipProvider>
           <Toaster>
+            <PwaStatus />
             <AppContent />
           </Toaster>
         </TooltipProvider>
