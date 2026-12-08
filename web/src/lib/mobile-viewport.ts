@@ -1,5 +1,5 @@
 // @concord-file
-// @concord-implements docs/feature/interface-interactions/ui.md#soft-keyboard
+// @concord-implements docs/feature/interface-interactions/ui.md
 //
 // Soft-keyboard support for touch devices. Chrome honours
 // `interactive-widget=resizes-content` and shrinks the layout viewport, but iOS
