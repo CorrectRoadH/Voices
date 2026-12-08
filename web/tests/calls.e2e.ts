@@ -48,7 +48,9 @@ test("个人与管理调用日志共用筛选、详情和分页", async ({ app, 
     return true;
   });
   await expect(refresh).toBeEnabled();
-  await expect(browser.locator('[data-slot="badge"]').first()).toHaveText("调用成功");
+  await expect(
+    browser.locator('section[aria-label="调用记录"] article:first-of-type [data-slot="badge"]'),
+  ).toHaveText("调用成功");
   await app.screenshot("个人调用日志完整详情");
   await browser.setViewport({ width: 375, height: 844 });
   await noOverflow(browser);

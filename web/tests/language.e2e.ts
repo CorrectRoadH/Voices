@@ -21,7 +21,9 @@ test(
       "保持英文界面，用邮箱 language-admin@example.test、用户名 language_admin、密码 {password} 创建管理员账号，停在初始化页面。",
       { params: { password } },
     );
-    await expect(screen.getByRole("heading", { name: "Set up your site" })).toBeVisible();
+    await expect(
+      screen.getByRole("heading", { name: "Set up your site", exact: true }),
+    ).toBeVisible();
     await agent.act("选择 Continue without LLM 完成初始化。");
     // 注册时选择的语言写入新账号。
     await expect(browser.locator("html")).toHaveAttribute("lang", "en");
@@ -45,8 +47,9 @@ test(
     await expect(browser.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(screen.getByLabel("界面语言", { exact: true })).toHaveValue("zh-CN");
     await browser
-      .locator("[data-slot=toast][data-type=error] [data-slot=toast-close]")
-      .first()
+      .locator("[data-slot=toast][data-type=error]")
+      .filter({ hasText: "网络连接中断或请求超时" })
+      .getByRole("button", { name: "关闭提示", exact: true })
       .click();
     await expect(
       browser
@@ -76,8 +79,9 @@ test(
       browser.locator("[data-slot=toast-description]").filter({ hasText: "Profile saved" }),
     ).toBeVisible();
     await browser
-      .locator("[data-slot=toast][data-type=success] [data-slot=toast-close]")
-      .first()
+      .locator("[data-slot=toast][data-type=success]")
+      .filter({ hasText: "Profile saved" })
+      .getByRole("button", { name: "Dismiss", exact: true })
       .click();
     await browser.reload();
     await expect(screen.getByLabel("Interface language", { exact: true })).toHaveValue("en");
@@ -120,8 +124,9 @@ test(
         .filter({ hasText: "The connection was interrupted" }),
     ).toBeVisible();
     await browser
-      .locator("[data-slot=toast][data-type=error] [data-slot=toast-close]")
-      .first()
+      .locator("[data-slot=toast][data-type=error]")
+      .filter({ hasText: "The connection was interrupted" })
+      .getByRole("button", { name: "Dismiss", exact: true })
       .click();
     await browser.unroute("**/api/v1/admin/server-settings");
     await agent.act("重试自动保存当前服务器配置。");
@@ -144,8 +149,9 @@ test(
     ).toBeVisible();
     await expect(screen.getByText("private upstream response", { exact: true })).toHaveCount(0);
     await browser
-      .locator("[data-slot=toast][data-type=error] [data-slot=toast-close]")
-      .first()
+      .locator("[data-slot=toast][data-type=error]")
+      .filter({ hasText: "The model service denied access" })
+      .getByRole("button", { name: "Dismiss", exact: true })
       .click();
     // 真实上传验证英文详情页，不调用付费转写。
     const wav = Buffer.alloc(44 + 32000);
@@ -214,6 +220,6 @@ test(
     await login(agent, "language_admin", password);
     await expect(browser.locator("html")).toHaveAttribute("lang", "en");
     await screen.getByRole("button", { name: "Toggle navigation", exact: true }).click();
-    await expect(screen.getByRole("link", { name: "People" })).toBeVisible();
+    await expect(screen.getByRole("link", { name: "People", exact: true })).toBeVisible();
   },
 );

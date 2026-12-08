@@ -57,7 +57,11 @@ test("目录复用正文、慢请求保留阅读位置并且最后一次定位�
     return true;
   });
   const chapter = (name: string) =>
-    browser.locator(".detail-aside").getByRole("button", { name, exact: false });
+    browser
+      .locator(".detail-aside")
+      .getByRole("navigation", { name: "AI 主题目录", exact: true })
+      .getByRole("button")
+      .filter({ has: screen.getByText(name, { exact: true }) });
   // The real UI click must reuse both the existing DOM and data.
   await chapter("已加载章节").click();
   await expect(browser).toHaveURL(`${url}?segment=${ids[10]}`);

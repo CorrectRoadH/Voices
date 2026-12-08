@@ -23,18 +23,23 @@ test(
     await expect(screen.getByRole("button", { name: "新建转写", exact: true })).toBeVisible();
     await agent.act("展开说话人与人物。");
     await expect(screen.getByRole("button", { name: "管理标签与关联", exact: true })).toBeVisible();
-    await expect(screen.getByRole("switch", { name: "显示背景声等内置人物片段" })).toBeVisible();
+    await expect(
+      screen.getByRole("switch", { name: "显示背景声等内置人物片段", exact: true }),
+    ).toBeVisible();
     await agent.act("切换到目录标签。");
 
     await expect(screen.getByRole("button", { name: "生成摘要与目录", exact: true })).toBeEnabled();
     await agent.act("生成摘要与目录，只点击一次并等待生成完成，然后切换到摘要标签。");
     await expect(screen.getByText("会议摘要", { exact: true })).toBeVisible();
     await agent.act("查看完整摘要。");
-    await expect(screen.getByRole("dialog", { name: "录音摘要", exact: true })).toBeVisible();
-    await expect(screen.getByRole("dialog").getByText("会议摘要", { exact: true })).toBeVisible();
+    const summaryDialog = screen.getByRole("dialog", { name: "录音摘要", exact: true });
+    await expect(summaryDialog).toBeVisible();
+    await expect(summaryDialog.getByText("会议摘要", { exact: true })).toBeVisible();
     await agent.act("关闭录音摘要对话框，然后切换到目录标签。");
     await expect(screen.getByRole("button", { name: "查看完整摘要" })).not.toBeVisible();
-    await expect(screen.getByRole("navigation", { name: "AI 主题目录" })).toBeVisible();
+    await expect(
+      screen.getByRole("navigation", { name: "AI 主题目录", exact: true }),
+    ).toBeVisible();
     await expect(browser.locator(`#segment-${last}`)).toHaveCount(0);
     await agent.act("点击主题目录中的决定章节，定位正文。");
     await expect(browser.locator(`#segment-${last}`)).toBeVisible();
@@ -78,13 +83,15 @@ test(
     await browser.setViewport({ width: 390, height: 844 });
     await agent.act("打开手机界面的目录面板，切换到摘要页，重新生成摘要一次，等待完成。");
     await expect(
-      browser.locator("[data-slot=popover-content]").getByRole("button", { name: "查看完整摘要" }),
+      browser
+        .locator("[data-slot=popover-content]")
+        .getByRole("button", { name: "查看完整摘要", exact: true }),
     ).toBeVisible();
     await agent.act("切换到手机面板中的目录标签。");
     await expect(
       browser
         .locator("[data-slot=popover-content]")
-        .getByRole("navigation", { name: "AI 主题目录" }),
+        .getByRole("navigation", { name: "AI 主题目录", exact: true }),
     ).toBeVisible();
     // 提示会自动消失，在自然语言操作期间观察，避免等待模型收尾后才检查。
     await Promise.all([
@@ -112,12 +119,12 @@ test(
     // 普通账号不能读取管理员录音，页面和 API 均拒绝。
     await logout(agent);
     await login(agent, "viewer@example.test", "acceptance-password");
-    await expect(screen.getByRole("heading", { name: "录音库" })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "录音库", exact: true })).toBeVisible();
     await expect(screen.getByRole("navigation", { name: "服务器管理" })).toHaveCount(0);
     expect((await api(browser, "/admin/overview")).status).toBe(403);
     expect((await api(browser, `/transcriptions/${tid}/insights`)).status).toBe(404);
     await browser.goto(base + "/admin/logs");
-    await expect(screen.getByRole("heading", { name: "录音库" })).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "录音库", exact: true })).toBeVisible();
   },
 );
 
@@ -135,9 +142,9 @@ test("管理概览、审计筛选与日志分页", async ({ agent, browser, scre
     browser.locator("[data-slot=card-title]").filter({ hasText: "修改注册开关" }),
   ).toBeVisible();
   await agent.act("将事件类型改为全部，再筛选日志。");
-  await expect(screen.getByRole("button", { name: "下一页" })).toBeEnabled();
+  await expect(screen.getByRole("button", { name: "下一页", exact: true })).toBeEnabled();
   await agent.act("查看日志下一页。");
-  await expect(screen.getByRole("button", { name: "上一页" })).toBeEnabled();
+  await expect(screen.getByRole("button", { name: "上一页", exact: true })).toBeEnabled();
   await agent.act(
     "切换运行日志，将请求 ID 填为 not-a-uuid 并筛选日志；预期格式错误，保留错误现场。",
   );
@@ -145,7 +152,7 @@ test("管理概览、审计筛选与日志分页", async ({ agent, browser, scre
     browser.locator("[data-slot=toast-description]").filter({ hasText: "ID 格式不正确" }),
   ).toBeVisible();
   await agent.act("清空请求 ID，再筛选日志。");
-  await expect(screen.getByText("没有匹配的日志", { exact: false })).toBeVisible();
+  await expect(screen.getByText("没有匹配的日志", { exact: true })).toBeVisible();
 });
 
 // @use-case docs/feature/administration/use-case/inspect-instance.md
