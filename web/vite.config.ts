@@ -75,6 +75,10 @@ export default defineConfig(({ mode }) => {
     fmt: { ignorePatterns: ["src/lib/api.generated.ts"] },
     base,
     envDir,
+    build: {
+      // The server CSP has no `font-src data:`; fonts are always emitted as files.
+      assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
+    },
     plugins: [react(), tailwindcss(), serviceWorker()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
