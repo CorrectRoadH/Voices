@@ -251,11 +251,24 @@ func (a *App) static(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	path := filepath.Join(a.Config.WebDir, filepath.Clean("/"+r.URL.Path))
+	clean := filepath.Clean("/" + r.URL.Path)
+	path := filepath.Join(a.Config.WebDir, clean)
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		switch {
+		case clean == "/index.html" || clean == "/sw.js":
+			w.Header().Set("Cache-Control", "no-cache")
+		case clean == "/manifest.webmanifest":
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Content-Type", "application/manifest+json")
+		case strings.HasPrefix(clean, "/assets/"):
+			// Vite fingerprints every file under assets/ with its content hash.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
 		http.ServeFile(w, r, path)
 		return
 	}
+	// The app shell, including the SPA fallback, must be revalidated so new builds are noticed.
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFile(w, r, filepath.Join(a.Config.WebDir, "index.html"))
 }
 func token() string {
