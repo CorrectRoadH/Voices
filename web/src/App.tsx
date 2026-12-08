@@ -65,6 +65,7 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Toaster } from "@/components/ui/toast";
+import { PwaStatus } from "@/components/pwa-status";
 import { Separator } from "@/components/ui/separator";
 import { ErrorBox, Loading, EmptyState } from "@/components/shared";
 import { LibraryPage } from "@/pages/library";
@@ -82,6 +83,7 @@ import { request, write, configureSession, errorMessage, HttpError } from "@/lib
 import { basePath, safeReturnPath } from "@/lib/links";
 import { SessionProvider } from "@/lib/hooks";
 import { useResource } from "@/lib/hooks";
+import { installMobileViewport } from "@/lib/mobile-viewport";
 import type { Session, Schema } from "@/lib/types";
 import { oidcError, oidcLabel } from "@/lib/oidc";
 import { ThemeProvider } from "@/components/theme";
@@ -460,7 +462,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <header className="app-header flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger aria-label={tr("切换导航")} />
           <Separator orientation="vertical" className="h-4" />
           <span className="text-sm">Voices</span>
@@ -648,11 +650,13 @@ function AppContent() {
 }
 export default function App() {
   useTranslation();
+  useEffect(() => installMobileViewport(), []);
   return (
     <ThemeProvider>
       <BrowserRouter basename={basePath(import.meta.env.BASE_URL) || "/"}>
         <TooltipProvider>
           <Toaster>
+            <PwaStatus />
             <AppContent />
           </Toaster>
         </TooltipProvider>
