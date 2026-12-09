@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM --platform=$BUILDPLATFORM ghcr.io/voidzero-dev/vite-plus:1.7.0 AS web
 USER root
 RUN mkdir -p /src/web && chown -R vp:vp /src
@@ -15,13 +16,16 @@ RUN vp run build
 FROM golang:1.27.4-bookworm AS backend
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,id=voices-gomod,target=/go/pkg/mod \
+    go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY scripts/package-native.sh ./scripts/package-native.sh
 COPY docs/release-package.txt ./docs/release-package.txt
 ARG VOICES_VERSION=dev
-RUN VOICES_VERSION="$VOICES_VERSION" ./scripts/package-native.sh /package
+RUN --mount=type=cache,id=voices-gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=voices-gobuild,target=/root/.cache/go-build \
+    VOICES_VERSION="$VOICES_VERSION" ./scripts/package-native.sh /package
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates libstdc++6 libgcc-s1 && rm -rf /var/lib/apt/lists/* \
