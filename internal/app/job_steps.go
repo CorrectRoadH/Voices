@@ -61,7 +61,7 @@ func (a *App) prepare(ctx context.Context, j job) error {
 		return err
 	}
 	defer writer.Close()
-	if err := writer.WriteFrom(ctx, f, nil, a.Config.MaxUploadBytes); err != nil {
+	if err := writer.WriteFrom(ctx, f, a.Config.MaxUploadBytes); err != nil {
 		return err
 	}
 	return persistence.Transaction(ctx, a.DB, func(tx pgx.Tx) error {
@@ -278,7 +278,7 @@ func (a *App) publishTranscription(ctx context.Context, j job, result providers.
 		return err
 	}
 	defer writer.Close()
-	if err := writer.WriteFrom(ctx, bytes.NewReader(raw), nil, 64<<20); err != nil {
+	if err := writer.WriteFrom(ctx, bytes.NewReader(raw), 64<<20); err != nil {
 		return err
 	}
 	return persistence.Transaction(ctx, a.DB, func(tx pgx.Tx) error {

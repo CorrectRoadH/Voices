@@ -1151,6 +1151,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    q?: string;
                     anchor_id?: string;
                     cursor?: string;
                     limit?: number;

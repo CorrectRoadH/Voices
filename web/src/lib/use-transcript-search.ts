@@ -1,6 +1,6 @@
 // @concord-file
 // @concord-implements docs/feature/transcription/use-case/search-transcript.md
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { errorMessage } from "./api";
 import type { TranscriptStore } from "./transcript-store";
 import type { Segment } from "./types";
@@ -9,6 +9,7 @@ type SearchLoad = {
   store: TranscriptStore;
   revision: number;
   attempt: number;
+  needle: string;
 } & ({ status: "ready"; items: Segment[] } | { status: "error"; error: string });
 
 export function useTranscriptSearch({
@@ -27,30 +28,38 @@ export function useTranscriptSearch({
   const needle = query.trim();
   const enabled = needle.length > 0;
   const result =
-    load?.store === store && load.revision === revision && load.attempt === attempt ? load : null;
+    load?.store === store &&
+    load.needle === needle &&
+    load.revision === revision &&
+    load.attempt === attempt
+      ? load
+      : null;
   const ready = result?.status === "ready";
   useEffect(() => {
     if (!enabled || ready) return;
     setLoad(null);
     const controller = new AbortController();
     void store
-      .all(controller.signal)
+      .search(needle, controller.signal)
       .then((items) => {
         if (!controller.signal.aborted)
-          setLoad({ store, revision, attempt, status: "ready", items });
+          setLoad({ store, needle, revision, attempt, status: "ready", items });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setLoad({ store, revision, attempt, status: "error", error: errorMessage(error) });
+          setLoad({
+            store,
+            needle,
+            revision,
+            attempt,
+            status: "error",
+            error: errorMessage(error),
+          });
       });
     return () => controller.abort();
-  }, [store, revision, enabled, ready, attempt]);
+  }, [store, revision, enabled, needle, ready, attempt]);
 
-  const matches = useMemo(() => {
-    if (!enabled || result?.status !== "ready") return [];
-    const normalized = needle.toLowerCase();
-    return result.items.filter((segment) => segment.text.toLowerCase().includes(normalized));
-  }, [enabled, result, needle]);
+  const matches = enabled && result?.status === "ready" ? result.items : [];
   const currentIndex = matches.findIndex((segment) => segment.id === anchor);
   function adjacentMatch(direction: 1 | -1): string | null {
     if (matches.length === 0) return null;

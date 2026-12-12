@@ -84,23 +84,38 @@ test("跨页正文搜索与桌面手机句子定位", async ({ app, agent, brows
     () =>
       (window as unknown as { searchProbe: { requests: string[] } }).searchProbe.requests.length,
   );
-  // The first two pages were read by scrolling; search fetches only the last page.
+  // The first two pages were read by scrolling; search filters only the unread suffix.
   expect(searchReads).toBe(1);
   await browser.locator('.transcript-search button[aria-label="下一个匹配片段"]').click();
   await expect(browser.locator(".transcript-search [role=status]")).toContainText("1 / 2");
   await screen.getByRole("button", { name: "下一个匹配片段", exact: true }).click();
   await expect(screen.getByRole("combobox", { name: "搜索转写正文" })).toHaveValue("自动思维");
-  expect(
-    await browser.evaluate(() => {
-      const probe = (
-        window as unknown as { searchProbe: { audio: HTMLAudioElement; requests: string[] } }
-      ).searchProbe;
-      return probe.audio === document.querySelector("audio") && probe.requests.length === 1;
-    }),
-  ).toBe(true);
   await expect(browser).toHaveURL(`${url}?segment=${targetId}`);
   const target = browser.locator(`#segment-${targetId}`);
   await expect(browser.locator(`#segment-${targetId} mark`)).toHaveCount(2);
+  const navigation = await browser.evaluate(() => {
+    const probe = (
+      window as unknown as { searchProbe: { audio: HTMLAudioElement; requests: string[] } }
+    ).searchProbe;
+    return {
+      sameAudio: probe.audio === document.querySelector("audio"),
+      reads: probe.requests.map((address) => {
+        const params = new URL(address, location.href).searchParams;
+        return {
+          query: params.get("q"),
+          anchor: params.get("anchor_id"),
+          cursor: params.has("cursor"),
+        };
+      }),
+    };
+  });
+  expect(navigation).toEqual({
+    sameAudio: true,
+    reads: [
+      { query: "自动思维", anchor: null, cursor: true },
+      { query: null, anchor: targetId, cursor: false },
+    ],
+  });
   const centerDistance = () =>
     browser.evaluate((id) => {
       const element = document.getElementById(`segment-${id}`)!;

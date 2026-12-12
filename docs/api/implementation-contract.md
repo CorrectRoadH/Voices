@@ -44,7 +44,7 @@ GET /recordings/{id}/transcriptions 返回版本列表。GET /transcriptions/{id
 
 POST /transcriptions/{id}/activate body 为 `{revision}`，返回更新的 Recording；cancel 返回202。首个成功版本自动激活，后续由用户选择。
 
-GET /transcriptions/{id}/segments 返回 `{items,next_cursor,previous_cursor}`，支持 anchor_id 加载目标周围窗口。
+GET /transcriptions/{id}/segments 返回 `{items,next_cursor,previous_cursor}`，支持 anchor_id 加载目标周围窗口。可选 q 去除首尾空白后按有效正文进行忽略大小写的字面子串查找，空词保持原行为。搜索固定包含隐藏人物，按序向前分页，previous_cursor 为空，可从未过滤正文的 next_cursor 开始。非空 q 与 anchor_id 或 hide_builtin=true 并用返回 400 invalid_search。
 
 GET /segments/{id} 返回 Segment。PATCH 接受 `{revision,edited_text?:string|null,start_ms?:number|null,end_ms?:number|null,assignment_mode?:inherit|label|unknown,assigned_label_id?:string|null}`。
 

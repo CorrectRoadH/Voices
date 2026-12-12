@@ -1472,6 +1472,13 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "anchor_id",
             "in": "query",
             "schema": {

@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"voices/internal/persistence"
 	"voices/internal/providers"
+	"voices/internal/storage"
 )
 
 func (a *App) listRecordings(w http.ResponseWriter, r *http.Request) error {
@@ -134,35 +138,53 @@ func (a *App) uploadRecording(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	writer, err := a.Blobs.NewWriter(r.Context(), "", nil)
+	sum := sha256.New()
+	size, err := io.Copy(io.MultiWriter(tmp, sum), io.LimitReader(part, a.Config.MaxUploadBytes+1))
+	var maxErr *http.MaxBytesError
+	if size > a.Config.MaxUploadBytes || errors.As(err, &maxErr) {
+		return &apiError{413, "file_too_large", "音频超过文件大小限制"}
+	}
 	if err != nil {
 		return err
 	}
-	defer writer.Close()
-	if err := writer.WriteFrom(r.Context(), part, tmp, a.Config.MaxUploadBytes); err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) || strings.Contains(err.Error(), "size limit") {
-			return &apiError{413, "file_too_large", "音频超过文件大小限制"}
-		}
-		return err
-	}
+	contentHash := hex.EncodeToString(sum.Sum(nil))
 	part.Close()
 	if _, err := reader.NextPart(); err != io.EOF {
 		return bad("unexpected_part", "每次请求只能上传一个文件")
-	}
-	if err := tmp.Close(); err != nil {
-		return err
 	}
 	info, err := probe(r.Context(), tmp.Name())
 	if err != nil {
 		return err
 	}
 	if meta.Options != nil {
-		if _, err := a.validateOptions(*meta.Options, info.DurationMS, writer.Size); err != nil {
+		if _, err := a.validateOptions(*meta.Options, info.DurationMS, size); err != nil {
 			return err
 		}
 	}
-	hash := digest(append(jsonBytes(meta), []byte("\x00"+writer.Digest)...))
+	// This is only a write avoidance hint. The transaction below still
+	// arbitrates concurrent imports, deletions and idempotency keys.
+	var duplicate bool
+	if err := a.DB.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM recordings WHERE owner_id=$1 AND sha256=$2)", persistence.UserID(r.Context()), contentHash).Scan(&duplicate); err != nil {
+		return err
+	}
+	var writer *storage.Writer
+	if !duplicate {
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		writer, err = a.Blobs.NewWriter(r.Context(), "", nil)
+		if err != nil {
+			return err
+		}
+		defer writer.Close()
+		if err := writer.WriteFrom(r.Context(), tmp, a.Config.MaxUploadBytes); err != nil {
+			return err
+		}
+		if writer.Digest != contentHash || writer.Size != size {
+			return errors.New("import file changed during validation")
+		}
+	}
+	hash := digest(append(jsonBytes(meta), []byte("\x00"+contentHash)...))
 	id := uuid.NewString()
 	existing := false
 	err = persistence.Transaction(r.Context(), a.DB, func(tx pgx.Tx) error {
@@ -176,11 +198,11 @@ func (a *App) uploadRecording(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		// The digest advisory lock orders identical imports; UNIQUE(sha256) remains the final authority.
-		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1,1))", persistence.UserID(r.Context())+":"+writer.Digest); err != nil {
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1,1))", persistence.UserID(r.Context())+":"+contentHash); err != nil {
 			return err
 		}
 		var state string
-		err = tx.QueryRow(r.Context(), "SELECT id,state FROM recordings WHERE sha256=$1 AND owner_id=$2 FOR UPDATE", writer.Digest, persistence.UserID(r.Context())).Scan(&old, &state)
+		err = tx.QueryRow(r.Context(), "SELECT id,state FROM recordings WHERE sha256=$1 AND owner_id=$2 FOR UPDATE", contentHash, persistence.UserID(r.Context())).Scan(&old, &state)
 		if err == nil {
 			if state == "deleting" {
 				return conflict()
@@ -192,6 +214,9 @@ func (a *App) uploadRecording(w http.ResponseWriter, r *http.Request) error {
 		if err != pgx.ErrNoRows {
 			return err
 		}
+		if writer == nil {
+			return conflict()
+		} // Deleted after the duplicate precheck.
 		title := strings.TrimSpace(meta.Title)
 		if title == "" {
 			title = strings.TrimSuffix(name, filepath.Ext(name))
@@ -206,7 +231,7 @@ func (a *App) uploadRecording(w http.ResponseWriter, r *http.Request) error {
 		if meta.Options != nil {
 			options = jsonBytes(meta.Options)
 		}
-		if _, err := tx.Exec(r.Context(), `INSERT INTO recordings(id,sha256,title,original_name,recorded_at,recorded_at_source,notes,duration_ms,size_bytes,mime_type,state,auto_transcribe,import_transcription_options,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'preparing',$11,$12,$13)`, id, writer.Digest, title, name, date, source, meta.Notes, info.DurationMS, writer.Size, info.MIME, meta.AutoTranscribe, options, persistence.UserID(r.Context())); err != nil {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO recordings(id,sha256,title,original_name,recorded_at,recorded_at_source,notes,duration_ms,size_bytes,mime_type,state,auto_transcribe,import_transcription_options,owner_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'preparing',$11,$12,$13)`, id, contentHash, title, name, date, source, meta.Notes, info.DurationMS, size, info.MIME, meta.AutoTranscribe, options, persistence.UserID(r.Context())); err != nil {
 			return err
 		}
 		if err := writer.Publish(r.Context(), tx); err != nil {
@@ -310,6 +335,24 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) error {
 		r.Header = r.Header.Clone()
 		r.Header.Del("Range")
 	}
-	http.ServeContent(w, r, "audio.mp3", date, reader)
+	// ServeContent copies in small slices. Batch reads without changing
+	// lease validation for other users of the storage reader.
+	http.ServeContent(w, r, "audio.mp3", date, &playbackStream{bufio.NewReaderSize(reader, 256<<10), reader})
 	return nil
+}
+
+type playbackStream struct {
+	*bufio.Reader
+	source io.ReadSeeker
+}
+
+func (s *playbackStream) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekCurrent {
+		offset -= int64(s.Buffered())
+	}
+	pos, err := s.source.Seek(offset, whence)
+	if err == nil {
+		s.Reset(s.source)
+	}
+	return pos, err
 }

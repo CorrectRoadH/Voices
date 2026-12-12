@@ -276,6 +276,9 @@ func TestHTTPImportCrossInstanceRangesAndIdempotency(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("recordings=%d", count)
 	}
+	if err := f.db.QueryRow(context.Background(), "SELECT count(*) FROM blobs").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("duplicate import wrote extra blobs: %d, %v", count, err)
+	}
 	// A fresh instance with a fresh temporary directory owns all subsequent work.
 	bcfg := f.a.Config
 	bcfg.TempDir = t.TempDir()
@@ -290,7 +293,14 @@ func TestHTTPImportCrossInstanceRangesAndIdempotency(t *testing.T) {
 	if session["csrf_token"] != f.csrf {
 		t.Fatal("session did not survive replica replacement")
 	}
+	beforePlayback := f.db.Stat().AcquireCount()
 	resp, all := f.request(t, "GET", "/api/v1/recordings/"+rid+"/audio", nil, "", 200, "")
+	// Includes authentication, opening/closing the lease and the media reads.
+	acquires := f.db.Stat().AcquireCount() - beforePlayback
+	t.Logf("playback bytes=%d pool acquisitions=%d", len(all), acquires)
+	if acquires > 12+int64(len(all)/(256<<10)) {
+		t.Fatalf("unbatched playback reads: %d", acquires)
+	}
 	if len(all) < storage.ChunkSize+1024 {
 		t.Fatal("fixture does not cross playback chunk boundary")
 	}
@@ -376,6 +386,25 @@ func TestTranscriptionLifecycleVersionsAndEdits(t *testing.T) {
 	}
 	if !found || window["previous_cursor"] == nil {
 		t.Fatal("anchor window")
+	}
+	base := "/api/v1/transcriptions/" + tid
+	_, matches := f.json(t, "GET", base+"/segments?q=校正", nil, 200, "")
+	if hits := matches["items"].([]any); len(hits) != 1 || hits[0].(map[string]any)["id"] != sid {
+		t.Fatalf("edited search: %v", matches)
+	}
+	_, literal := f.json(t, "GET", base+"/segments?q=%25_", nil, 200, "")
+	if len(literal["items"].([]any)) != 0 {
+		t.Fatal("wildcard search")
+	}
+	f.json(t, "GET", base+"/segments?q=a&hide_builtin=true", nil, 400, "")
+	_, raw := f.request(t, "GET", base+"/export?format=json", nil, "", 200, "")
+	var exported []map[string]any
+	if err := json.Unmarshal(raw, &exported); err != nil || len(exported) != len(items)+len(secondPage["items"].([]any)) || exported[0]["text"] != "校正 [文本]" || exported[120]["id"] != anchor {
+		t.Fatalf("export page boundary: %d %v", len(exported), err)
+	}
+	_, txt := f.request(t, "GET", base+"/export?format=txt", nil, "", 200, "")
+	if !strings.Contains(string(txt), "校正 [文本]") {
+		t.Fatal("missing edited text")
 	}
 	f.request(t, "GET", "/api/v1/transcriptions/"+tid+"/export?format=srt", nil, "", 200, "")
 	f.json(t, "PATCH", "/api/v1/segments/"+sid, map[string]any{"revision": 2, "start_ms": nil, "end_ms": nil}, 200, "")
@@ -626,7 +655,7 @@ func TestChunkLeasesDeletionAndAbandonedUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.WriteFrom(ctx, strings.NewReader("partial bytes"), nil, 100); err != nil {
+	if err := writer.WriteFrom(ctx, strings.NewReader("partial bytes"), 100); err != nil {
 		t.Fatal(err)
 	}
 	writer.Close()
@@ -820,4 +849,40 @@ func TestSelfPersonReplacementAndConflictRollback(t *testing.T) {
 		}
 	}
 	f.json(t, "PATCH", pathB, map[string]any{"revision": 2, "is_self": false}, 200, "")
+}
+
+// @use-case docs/feature/transcription/use-case/search-transcript.md
+func TestLongTranscriptSparseMatches(t *testing.T) {
+	fakeRemote(t)
+	f := setup(t)
+	f.upload(t, wav(20), map[string]any{"auto_transcribe": true, "transcription_options": options()}, uuid.NewString(), 201)
+	f.run(t, "prepare")
+	tid := *f.run(t, "transcribe").TranscriptionID
+	ctx := context.Background()
+	_, err := f.db.Exec(ctx, `INSERT INTO segments(id,transcription_id,ordinal,source_text)
+	SELECT gen_random_uuid(),$1,n,CASE WHEN n IN (7777,9999) THEN '跨页 Auto%_ 跨页' ELSE '例句 '||n END
+	FROM generate_series(130,9999) n`, tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/transcriptions/" + tid + "/segments?"
+	_, first := f.json(t, "GET", base+"limit=50", nil, 200, "")
+	path := base + "limit=1&q=" + url.QueryEscape(" auto%_ ") + "&cursor="
+	_, hits := f.json(t, "GET", path+first["next_cursor"].(string), nil, 200, "")
+	if len(hits["items"].([]any)) != 1 || hits["items"].([]any)[0].(map[string]any)["ordinal"] != float64(7777) || hits["previous_cursor"] != nil {
+		t.Fatalf("first match: %v", hits)
+	}
+	_, last := f.json(t, "GET", path+hits["next_cursor"].(string), nil, 200, "")
+	match := last["items"].([]any)[0].(map[string]any)
+	if match["ordinal"] != float64(9999) || last["next_cursor"] != nil {
+		t.Fatalf("last match: %v", last)
+	}
+	_, window := f.json(t, "GET", base+"limit=10&anchor_id="+match["id"].(string), nil, 200, "")
+	if window["items"].([]any)[0].(map[string]any)["ordinal"] != float64(9994) {
+		t.Fatal("incorrect deep window")
+	}
+	_, library := f.json(t, "GET", "/api/v1/recordings?q="+url.QueryEscape("auto%_"), nil, 200, "")
+	if len(library["items"].([]any)) != 1 {
+		t.Fatal("active transcript not found")
+	}
 }

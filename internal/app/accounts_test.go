@@ -163,6 +163,7 @@ func TestAccountBusinessIsolation(t *testing.T) {
 			{"GET", "/recordings/" + otherRID + "/audio"}, {"HEAD", "/recordings/" + otherRID + "/audio"},
 			{"GET", "/recordings/" + otherRID + "/transcriptions"}, {"POST", "/recordings/" + otherRID + "/transcriptions"},
 			{"GET", "/people/" + otherPID}, {"PATCH", "/people/" + otherPID},
+			{"GET", "/transcriptions/" + tid + "/segments?q=abc"},
 			{"GET", "/transcriptions/" + tid}, {"GET", "/transcriptions/" + tid + "/segments"}, {"POST", "/transcriptions/" + tid + "/activate"}, {"POST", "/transcriptions/" + tid + "/cancel"}, {"GET", "/transcriptions/" + tid + "/export?format=json"}, {"POST", "/transcriptions/" + tid + "/speaker-labels"},
 			{"GET", "/segments/" + sid}, {"PATCH", "/segments/" + sid}, {"PATCH", "/speaker-labels/" + label}, {"POST", "/jobs/" + jid + "/retry"}, {"POST", "/jobs/" + jid + "/resolve"},
 		}

@@ -14,6 +14,7 @@ export class TranscriptStore {
   private pending = new Map<string, Promise<StoredPage>>();
   private controller = new AbortController();
   private generation = 0;
+  private searchCache?: { query: string; pages: Map<string, StoredPage> };
 
   constructor(readonly transcriptionId: string) {}
 
@@ -24,11 +25,14 @@ export class TranscriptStore {
     this.pending.clear();
     this.pages.clear();
     this.entities.clear();
+    this.searchCache = undefined;
   }
 
   replace(segment: Segment) {
     if (segment.transcription_id !== this.transcriptionId) return;
     const previous = this.entities.get(segment.id);
+    if (previous && previous.revision < segment.revision && previous.text !== segment.text)
+      this.searchCache = undefined;
     if (!previous || previous.revision <= segment.revision) this.entities.set(segment.id, segment);
   }
 
@@ -77,17 +81,49 @@ export class TranscriptStore {
     return this.materialize(await pending);
   }
 
-  async all(signal: AbortSignal): Promise<Segment[]> {
+  // Search pages are sparse. Never let them stand in for a reading window.
+  private async searchPage(cursor: string, query: string, consumer: AbortSignal) {
+    if (this.searchCache?.query !== query) this.searchCache = { query, pages: new Map() };
+    const cache = this.searchCache;
+    const cached = cache.pages.get(cursor);
+    if (cached) return this.materialize(cached);
+    const signal = AbortSignal.any([consumer, this.controller.signal]);
+    const params = new URLSearchParams({ q: query, cursor, limit: "100" });
+    const { items, ...cursors } = await request<WindowPage>(
+      `/transcriptions/${encodeURIComponent(this.transcriptionId)}/segments?${params}`,
+      { signal },
+    );
+    signal.throwIfAborted();
+    if (items.some((item) => item.transcription_id !== this.transcriptionId))
+      throw new Error(tr("该引用的录音、转写版本与片段不匹配，无法打开。"));
+    items.forEach((item) => this.replace(item));
+    const page = { ...cursors, ids: items.map((item) => item.id) };
+    cache.pages.set(cursor, page);
+    return this.materialize(page);
+  }
+
+  async search(query: string, signal: AbortSignal): Promise<Segment[]> {
+    const needle = query.trim();
+    if (!needle) return [];
+    const normalized = needle.toLowerCase();
+    // Avoid oversize request URLs for pasted passages.
+    const remote = encodeURIComponent(needle).length <= 4096;
     const generation = this.generation;
     const ids = new Set<string>();
     const seen = new Set<string>();
     let cursor = "";
     do {
       signal.throwIfAborted();
-      const page = await this.page(cursor);
+      const key = `cursor:${cursor}`;
+      const page =
+        !remote || !cursor || this.pages.has(key) || this.pending.has(key)
+          ? await this.page(cursor)
+          : await this.searchPage(cursor, needle, signal);
       signal.throwIfAborted();
       if (generation !== this.generation) throw new DOMException("Aborted", "AbortError");
-      page.items.forEach((item) => ids.add(item.id));
+      for (const item of page.items) {
+        if (item.text.toLowerCase().includes(normalized)) ids.add(item.id);
+      }
       cursor = page.next_cursor || "";
       if (cursor && seen.has(cursor)) throw new Error(tr("服务器返回重复分页游标，请刷新后重试。"));
       seen.add(cursor);

@@ -133,7 +133,7 @@ func (w *Writer) heartbeat() {
 	}
 }
 func (w *Writer) Close() { w.cancel(); <-w.done }
-func (w *Writer) WriteFrom(ctx context.Context, r io.Reader, mirror io.Writer, max int64) error {
+func (w *Writer) WriteFrom(ctx context.Context, r io.Reader, max int64) error {
 	hash := sha256.New()
 	buf := make([]byte, ChunkSize)
 	for {
@@ -152,11 +152,6 @@ func (w *Writer) WriteFrom(ctx context.Context, r io.Reader, mirror io.Writer, m
 		w.mu.Unlock()
 		if leaseErr != nil {
 			return leaseErr
-		}
-		if mirror != nil {
-			if _, e := mirror.Write(buf[:n]); e != nil {
-				return e
-			}
 		}
 		if e := w.append(ctx, buf[:n]); e != nil {
 			return e

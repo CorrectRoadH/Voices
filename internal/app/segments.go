@@ -18,6 +18,8 @@ func (a *App) getSegment(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, item)
 	return nil
 }
+
+// @concord-implements docs/feature/transcription/use-case/search-transcript.md
 func (a *App) listSegments(w http.ResponseWriter, r *http.Request) error {
 	limit, offset, err := paging(r)
 	if err != nil {
@@ -32,28 +34,57 @@ func (a *App) listSegments(w http.ResponseWriter, r *http.Request) error {
 	if !exists {
 		return notFound()
 	}
-	if anchor := r.URL.Query().Get("anchor_id"); anchor != "" {
+	anchor := r.URL.Query().Get("anchor_id")
+	needle := strings.TrimSpace(r.URL.Query().Get("q"))
+	if needle != "" && (anchor != "" || hideBuiltin) {
+		return bad("invalid_search", "正文搜索不能同时指定锚点或隐藏人物")
+	}
+	if anchor != "" {
 		var ordinal int
 		if err := a.DB.QueryRow(r.Context(), "SELECT ordinal FROM segments WHERE id=$1 AND transcription_id=$2", anchor, tid).Scan(&ordinal); err != nil {
 			return err
 		}
-		var preceding int
-		if err := a.DB.QueryRow(r.Context(), "SELECT count(*)"+segmentJoins+" WHERE s.transcription_id=$1 AND s.ordinal<$2 AND (NOT $3 OR p.builtin_key IS NULL)", tid, ordinal, hideBuiltin).Scan(&preceding); err != nil {
-			return err
+		preceding := ordinal
+		if hideBuiltin {
+			if err := a.DB.QueryRow(r.Context(), "SELECT count(*)"+segmentJoins+" WHERE s.transcription_id=$1 AND s.ordinal<$2 AND p.builtin_key IS NULL", tid, ordinal).Scan(&preceding); err != nil {
+				return err
+			}
 		}
 		offset = max(0, preceding-limit/2)
 	}
-	items, err := many(r.Context(), a.DB, "SELECT "+segmentColumns+segmentJoins+" WHERE s.transcription_id=$1 AND r.state<>'deleting' AND (NOT $4 OR p.builtin_key IS NULL) ORDER BY s.ordinal LIMIT $2 OFFSET $3", tid, limit+1, offset, hideBuiltin)
+	// Published ordinals are dense and immutable. Only the filtered reading
+	// window needs a count of visible rows instead of a direct index seek.
+	sql := "SELECT " + segmentColumns + segmentJoins + " WHERE s.transcription_id=$1 AND r.state<>'deleting'"
+	args := []any{tid, limit + 1, offset}
+	if hideBuiltin {
+		sql += " AND p.builtin_key IS NULL ORDER BY s.ordinal LIMIT $2 OFFSET $3"
+	} else {
+		sql += " AND s.ordinal >= $3"
+		if needle != "" {
+			sql += " AND COALESCE(s.edited_text,s.source_text) ILIKE $4"
+			args = append(args, ilike(needle))
+		}
+		sql += " ORDER BY s.ordinal LIMIT $2"
+	}
+	items, err := many(r.Context(), a.DB, sql, args...)
 	if err != nil {
 		return err
 	}
 	var next, previous *string
 	if len(items) > limit {
+		start := offset + limit
+		if needle != "" {
+			var extra struct{ Ordinal int }
+			if err := json.Unmarshal(items[limit], &extra); err != nil {
+				return err
+			}
+			start = extra.Ordinal
+		}
 		items = items[:limit]
-		c := cursor(offset + limit)
+		c := cursor(start)
 		next = &c
 	}
-	if offset > 0 {
+	if offset > 0 && needle == "" {
 		c := cursor(max(0, offset-limit))
 		previous = &c
 	}
@@ -158,43 +189,63 @@ func (a *App) exportTranscription(w http.ResponseWriter, r *http.Request) error 
 	// One bounded database page at a time; export never loads the whole transcript.
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="transcription-%s.%s"`, r.PathValue("id"), format))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	const where = " WHERE s.transcription_id=$1 AND r.state<>'deleting' AND s.ordinal>$2 ORDER BY s.ordinal LIMIT 100"
+	query := "SELECT s.ordinal,COALESCE(s.edited_text,s.source_text),COALESCE(p.display_name,l.display_name,'未知说话人'),s.start_ms,s.end_ms" + segmentJoins + where
 	if format == "json" {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		fmt.Fprint(w, "[")
+		if _, err := fmt.Fprint(w, "["); err != nil {
+			return err
+		}
+		query = "SELECT item.ordinal,row_to_json(item) FROM (SELECT " + segmentColumns + segmentJoins + where + ") item ORDER BY item.ordinal"
 	}
-	offset := 0
+	last, count := -1, 0
 	for {
-		items, err := many(r.Context(), a.DB, "SELECT "+segmentColumns+segmentJoins+" WHERE s.transcription_id=$1 AND r.state<>'deleting' ORDER BY s.ordinal LIMIT 100 OFFSET $2", r.PathValue("id"), offset)
+		rows, err := a.DB.Query(r.Context(), query, r.PathValue("id"), last)
 		if err != nil {
 			return err
 		}
-		for i, raw := range items {
-			var s struct {
-				Text           string `json:"text"`
-				Speaker        string `json:"speaker_name"`
-				StartMS, EndMS *int64
+		type line struct {
+			ordinal       int
+			raw           []byte
+			text, speaker string
+			start, end    *int64
+		}
+		items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (line, error) {
+			var l line
+			var err error
+			if format == "json" {
+				err = row.Scan(&l.ordinal, &l.raw)
+			} else {
+				err = row.Scan(&l.ordinal, &l.text, &l.speaker, &l.start, &l.end)
 			}
-			var data map[string]json.RawMessage
-			json.Unmarshal(raw, &data)
-			json.Unmarshal(raw, &s)
-			json.Unmarshal(data["start_ms"], &s.StartMS)
-			json.Unmarshal(data["end_ms"], &s.EndMS)
+			return l, err
+		})
+		if err != nil {
+			return err
+		}
+		for _, l := range items {
+			last = l.ordinal
+			count++
 			switch format {
 			case "json":
-				if offset+i > 0 {
-					fmt.Fprint(w, ",")
+				if count > 1 {
+					_, err = fmt.Fprint(w, ",")
 				}
-				w.Write(raw)
+				if err == nil {
+					_, err = w.Write(l.raw)
+				}
 			case "txt":
-				fmt.Fprintf(w, "%s: %s\n", s.Speaker, s.Text)
+				_, err = fmt.Fprintf(w, "%s: %s\n", l.speaker, l.text)
 			case "srt":
-				if s.StartMS == nil || s.EndMS == nil {
+				if l.start == nil || l.end == nil {
 					return nil
 				}
-				fmt.Fprintf(w, "%d\n%s --> %s\n%s: %s\n\n", offset+i+1, srtTime(*s.StartMS), srtTime(*s.EndMS), s.Speaker, strings.ReplaceAll(s.Text, "\r", ""))
+				_, err = fmt.Fprintf(w, "%d\n%s --> %s\n%s: %s\n\n", count, srtTime(*l.start), srtTime(*l.end), l.speaker, strings.ReplaceAll(l.text, "\r", ""))
+			}
+			if err != nil {
+				return err
 			}
 		}
-		offset += len(items)
 		if len(items) < 100 {
 			break
 		}
