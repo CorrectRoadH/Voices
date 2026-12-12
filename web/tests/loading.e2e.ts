@@ -150,34 +150,33 @@ test("筛选保留内容、分页刷新全范围、搜索与名称复用、后�
     const original = window.fetch.bind(window);
     window.loadingProbe = { requests: [], block: false, fail: false, release: null };
     window.fetch = (input, init) => {
-      const url = String(input);
+      const url = input instanceof Request ? input.url : String(input);
       window.loadingProbe.requests.push(url);
       return original(input, init);
     };
     return true;
   });
-  await browser.locator("#transcript-search").fill("片段");
-  await expect
-    .poll(() =>
-      browser.evaluate(
-        () => !!document.querySelector(".transcript-search")?.textContent?.includes("正在搜索…"),
-      ),
-    )
-    .toBe(false);
-  const initial = await browser.evaluate(
-    () => window.loadingProbe.requests.filter((url) => url.includes("/segments?")).length,
-  );
-  expect(initial).toBeGreaterThan(0);
+  const search = browser.locator("#transcript-search");
+  const results = browser.locator(".transcript-search [role=status]");
+  const segmentQueries = () =>
+    browser.evaluate(() =>
+      window.loadingProbe.requests
+        .filter((url) => url.includes("/segments?"))
+        .map((url) => new URL(url, location.href).searchParams.get("q")),
+    );
+  // Wait for committed queries, including the debounce, before counting requests.
+  await search.fill("片段");
+  await expect(results).toContainText("没有匹配片段");
+  expect(await segmentQueries()).toEqual(["片段"]);
   await browser.locator("body").getByRole("button", { name: "清除正文搜索", exact: true }).click();
-  await browser.locator("#transcript-search").fill("其他");
-  await expect(browser.locator("body").getByText("正在搜索…", { exact: true })).toHaveCount(0);
-  expect(
-    await browser.evaluate(
-      () => window.loadingProbe.requests.filter((url) => url.includes("/segments?")).length,
-    ),
-  ).toBe(initial);
-  await browser.locator("#transcript-search").fill("句子110");
-  await expect(browser.locator(".transcript-search [role=status]")).toContainText("1 个匹配片段");
+  await expect(search).toHaveValue("");
+  await search.fill("片段");
+  await expect(results).toContainText("没有匹配片段");
+  expect(await segmentQueries()).toEqual(["片段"]);
+  // A different query must search the unread suffix even after a cached miss.
+  await search.fill("句子110");
+  await expect(results).toContainText("1 个匹配片段");
+  expect(await segmentQueries()).toEqual(["片段", "句子110"]);
   // Closing the autocomplete exposes the adjacent toolbar in the accessibility tree.
   // One Escape preserves the query; the next-match button still performs the jump.
   await browser.keyboard.press("Escape");
