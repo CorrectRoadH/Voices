@@ -20,7 +20,7 @@
 
 官方更新 API 的维护者可通过 production 环境启用的 Sentry 查看保留真实类型、消息、原因链、堆栈、路由模板、HTTP 方法与状态码且仅过滤凭据的错误，以及 1% 请求耗时，组件为 `update`；非 production 环境不发送。上游错误与监控发送失败均不改变公告响应，录音或转写数据不进入监控。根下区分缓存读取、上游获取、响应组装与实际统计写入的固定阶段，失败和取消独立标记；统计保持原 waitUntil，Worker 不采集 CPU profile。
 
-固定失败/降级日志与顶层请求次数/毫秒指标独立于 trace 采样，子阶段不重复计数；无浏览器 session 或 scheduler，client_report 自动投递受当前 SDK 能力限制。验收覆盖真实 SDK 最终 transport 发送过滤、固定阶段与根/子 span 与整个 envelope/DSC、环境开关、出站不传播与 workerd 请求结束后的排空。
+固定失败/降级日志与顶层请求次数/毫秒指标独立于 trace 采样，子阶段不重复计数；无浏览器 session 或 scheduler，SDK 在请求结束时自动投递 client_report。验收覆盖真实 SDK 最终 transport 发送过滤、固定阶段与根/子 span 与整个 envelope/DSC、环境开关、出站不传播与 workerd 请求结束后的排空。
 
 ## 契约来源
 

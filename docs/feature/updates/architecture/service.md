@@ -84,9 +84,9 @@ Sourcemap 构建始终注入 debug ID；没有 `SENTRY_AUTH_TOKEN` 不上传。p
 
 早期 beforeSendLog/beforeSendMetric 清洗后，最终 transport 再次重建 typed attributes，防止 SDK 回填 scope 身份或任意属性。log 与 trace_metric 均使用数字 version=2、真实 item_count 和各自 content_type；timestamp 与合法关联 ID 沿 SDK，不变造为其它语言 schema。过滤同步执行，没有独立异步排队，沿官方有界 flush。
 
-sendClientReports=true 保留 SDK 丢弃记录；client_report 只接受安装版有限 reason/category 和正整数 quantity。Cloudflare 11.12 没有公开自动排空路径，本次不调用 protected _flushOutcomes，也不包装 recordDroppedEvent 重造聚合；自动投递仍未完成，不称真实报告验收通过。
+sendClientReports=true 保留 SDK 丢弃记录；client_report 只接受安装版有限 reason/category 和正整数 quantity。请求结束时由 Cloudflare SDK 自动汇总并发送丢弃统计。接收端失败时，同一请求不能因报告发送失败而递归生成报告。
 
-Worker 没有 browserSession，不创建 session/sessions；profile/profile_chunk、check_in/Cron、Replay、附件与其它未知 item 仍拒绝。真实 SDK/HTTP receiver 验固定日志、未采样请求指标、scope 回填/晚期注入过滤与发送失败隔离；client_report 仅作 schema 白名单测试，生产接收另验。
+Worker 没有 browserSession，不创建 session/sessions；profile/profile_chunk、check_in/Cron、Replay、附件与其它未知 item 仍拒绝。真实 SDK/HTTP receiver 验固定日志、未采样请求指标、scope 回填/晚期注入过滤与发送失败隔离；client_report 同时验证字段白名单、自动投递和发送失败隔离，生产接收另验。
 
 ## Go 应用契约
 

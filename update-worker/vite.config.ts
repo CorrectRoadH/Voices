@@ -27,11 +27,9 @@ export default defineConfig(({ command, mode }) => {
           deploy: false,
         },
         sourcemaps: {
-          disable: upload ? false : "disable-upload",
+          upload,
           assets: ".cloudflare/output/v1/workers/default/bundle/**",
-          ...(upload
-            ? { filesToDeleteAfterUpload: ".cloudflare/output/v1/workers/default/bundle/**/*.map" }
-            : {}),
+          delete: upload,
         },
       }),
     ],

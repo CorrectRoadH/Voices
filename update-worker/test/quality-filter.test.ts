@@ -6,7 +6,7 @@ const sentinel = "PRIVATE_SENTINEL";
 
 describe("Worker quality protocol deny boundaries", () => {
   // @concord-implements docs/feature/updates/use-case/check-updates.md
-  it("rebuilds a synthetic client_report whitelist without claiming SDK automatic generation", () => {
+  it("filters client_report reasons and categories", () => {
     expect(
       filterQualityItem(
         "client_report",

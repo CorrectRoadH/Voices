@@ -13,12 +13,12 @@
     "test:quality": "vp exec node --test test/quality.test.mjs"
   },
   "dependencies": {
-    "@sentry/cloudflare": "11.14.0"
+    "@sentry/cloudflare": "11.27.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.1",
     "@cloudflare/workers-types": "^5.20261118.1",
-    "@sentry/vite-plugin": "11.14.0",
+    "@sentry/vite-plugin": "11.27.0",
     "@types/node": "^24.0.0",
     "cf": "1.0.0-rc.1",
     "miniflare": "5.20261117.0-beta",

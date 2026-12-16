@@ -425,7 +425,6 @@ export function telemetryOptions(env: TelemetryEnv): CloudflareOptions {
         },
         operations,
       ),
-    // Cloudflare 11.12 records outcomes but exposes no public automatic report drain.
     sendClientReports: true,
     dataCollection: {
       userInfo: false,

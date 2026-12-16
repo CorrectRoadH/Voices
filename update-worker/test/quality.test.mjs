@@ -1,3 +1,4 @@
+import { SDK_VERSION } from "@sentry/cloudflare";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createServer } from "node:http";
@@ -169,7 +170,7 @@ void test("real SDK scope/global/isolation/call and late listener fields are rem
       assert.equal(record.attributes.private, undefined);
       assert.equal(record.attributes["scope.private"], undefined);
       assert.equal(record.attributes.component.value, "update");
-      assert.equal(record.attributes["sentry.sdk.version"].value, "11.14.0");
+      assert.equal(record.attributes["sentry.sdk.version"].value, SDK_VERSION);
     }
     assert.equal(logs[0].severity_number, 13);
     evidence.push({ scenario: "scope-final-transport", metrics, logs });
@@ -230,7 +231,7 @@ void test("disabled dedicated Worker emits no quality telemetry", async () => {
 });
 
 // @concord-implements docs/feature/updates/use-case/check-updates.md
-void test("Cloudflare public flush delivers metrics but has no automatic client_report drain in 11.13", async () => {
+void test("Cloudflare flush sends one client report with sampling and log drops", async () => {
   const r = await runtime("quality", (texts) => items(texts, "trace_metric").length === 2);
   try {
     await (await r.mf.dispatchFetch("https://worker.test/?mode=reports")).text();
@@ -238,12 +239,13 @@ void test("Cloudflare public flush delivers metrics but has no automatic client_
   } finally {
     await r.close();
   }
-  assert.equal(items(r.texts, "client_report").length, 0);
-  evidence.push({
-    scenario: "client-report-no-public-drain",
-    automaticReports: 0,
-    limitation: true,
-  });
+  const reports = items(r.texts, "client_report");
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].discarded_events, [
+    { reason: "sample_rate", category: "span", quantity: 1 },
+    { reason: "before_send", category: "log_item", quantity: 1 },
+  ]);
+  evidence.push({ scenario: "client-report-flush", automaticReports: reports.length });
 });
 
 // @concord-implements docs/feature/updates/use-case/check-updates.md
@@ -266,7 +268,11 @@ void test("quality transport failure preserves the real update response without 
     await r.close();
   }
   assert.ok(r.texts.length <= 4);
-  assert.equal(items(r.texts, "client_report").length, 0);
+  const reports = items(r.texts, "client_report");
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].discarded_events, [
+    { reason: "sample_rate", category: "span", quantity: 4 },
+  ]);
   evidence.push({ scenario: "ingestion-failure", responseStatus: 200, attempts: r.texts.length });
 });
 

@@ -106,7 +106,7 @@ export default withSentry(
           unit: "millisecond",
           attributes: { operation: "update.request", outcome: "success" },
         });
-        return new Response("recorded, no public automatic drain");
+        return new Response("recorded");
       }
       try {
         return await observeRequest(async () => {
