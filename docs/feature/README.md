@@ -16,6 +16,7 @@
 - [全站交互反馈](interface-interactions/README.md)：加载、编辑、保存和错误反馈。
 - [界面主题](appearance/README.md)：跟随系统、浅色和深色。
 - [界面语言](interface-language/README.md)：简体中文与英文。
+- [安装与离线](install-offline/README.md)：添加到主屏幕、离线打开与更新提示。
 
 ## 管理与运行实例
 

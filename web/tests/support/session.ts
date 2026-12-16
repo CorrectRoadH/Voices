@@ -55,3 +55,43 @@ export async function noOverflow(browser: Browser) {
     "窄屏不应横向溢出",
   ).toBe(true);
 }
+
+// 手机验收：窄屏或触屏下可见文本输入控件字号不小于 16px（iOS 聚焦不放大），整页无横向溢出。
+export async function mobileReady(browser: Browser, label: string) {
+  const report = await browser.evaluate(() => {
+    const excluded = new Set([
+      "button",
+      "checkbox",
+      "color",
+      "file",
+      "hidden",
+      "image",
+      "radio",
+      "range",
+      "reset",
+      "submit",
+    ]);
+    const small: string[] = [];
+    for (const element of document.querySelectorAll<HTMLElement>(
+      "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+    )) {
+      if (element instanceof HTMLInputElement && excluded.has(element.type)) continue;
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      if (!box.width || !box.height || style.visibility === "hidden" || style.opacity === "0")
+        continue;
+      const size = parseFloat(style.fontSize);
+      if (size < 16)
+        small.push(
+          `${element.tagName.toLowerCase()}#${element.id || element.getAttribute("aria-label") || element.getAttribute("name") || "?"}=${size}px`,
+        );
+    }
+    const root = document.documentElement;
+    return {
+      small,
+      overflow: root.scrollWidth > innerWidth ? `${root.scrollWidth}>${innerWidth}` : "",
+    };
+  });
+  expect(report.small, `${label}：输入控件字号应不小于 16px`).toEqual([]);
+  expect(report.overflow, `${label}：不应整页横向溢出`).toBe("");
+}

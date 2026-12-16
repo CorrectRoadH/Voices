@@ -1111,5 +1111,8 @@
   "清除": "Clear",
   "完成": "Done",
   "播放此录音": "Play this recording",
-  "关闭播放器": "Close player"
+  "关闭播放器": "Close player",
+  "新版本可用": "New version available",
+  "已离线": "You're offline",
+  "显示的内容可能不是最新，需联网后操作。": "Content shown may be out of date. Reconnect to make changes."
 }

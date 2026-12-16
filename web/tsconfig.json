@@ -18,6 +18,7 @@
   "include": [
     "src",
     "vite.config.ts",
+    "sw-build.ts",
     "e2e.config.ts",
     "e2e.interaction.config.ts",
     "e2e.oidc.config.ts",

@@ -1,5 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"], "noEmit": true },
-  "include": ["tests/**/*.ts", "e2e.config.ts", "e2e.interaction.config.ts", "e2e.oidc.config.ts"]
+  "include": [
+    "tests/**/*.ts",
+    "e2e.config.ts",
+    "e2e.interaction.config.ts",
+    "e2e.oidc.config.ts",
+    "e2e.mobile.config.ts"
+  ]
 }

@@ -5,6 +5,7 @@ import { fileURLToPath, URL } from "node:url";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { serviceWorker } from "./sw-build";
 export default defineConfig(({ mode }) => {
   const envDir = fileURLToPath(new URL("..", import.meta.url));
   const env = loadEnv(mode, envDir, "");
@@ -42,6 +43,8 @@ export default defineConfig(({ mode }) => {
               "pnpm-lock.yaml",
               "pnpm-workspace.yaml",
               "vite.config.ts",
+              "sw-build.ts",
+              "icons/**",
               "tsconfig*.json",
               "tests/**",
               "scripts/**",
@@ -72,7 +75,11 @@ export default defineConfig(({ mode }) => {
     fmt: { ignorePatterns: ["src/lib/api.generated.ts"] },
     base,
     envDir,
-    plugins: [react(), tailwindcss()],
+    build: {
+      // The server CSP has no `font-src data:`; fonts are always emitted as files.
+      assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
+    },
+    plugins: [react(), tailwindcss(), serviceWorker()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
       port: 5173,

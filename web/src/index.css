@@ -136,6 +136,208 @@
     min-width: 320px;
   }
 }
+/*
+ * Mobile shell (web/DESIGN.md「移动端」). The app keeps pinch zoom; these rules
+ * remove the accidental focus zoom, double-tap delay, page bounce and gray tap
+ * flash, while reading content stays selectable.
+ */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html,
+  body {
+    /* No page rubber band or pull-to-refresh; inner scroll areas still scroll. */
+    overscroll-behavior-y: none;
+  }
+  :where(*) {
+    /* Pan and pinch stay available; only double-tap zoom is removed. */
+    touch-action: manipulation;
+  }
+  /* Controls behave like app chrome: no text selection or iOS callout on long press. */
+  :where(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="toolbar"],
+    nav,
+    [data-slot="sidebar-menu-button"],
+    [data-slot="tabs-list"]
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* Text entry always stays selectable, even inside a non-selectable toolbar. */
+  :where(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /*
+   * Touch targets: on coarse pointers every button-like control gets an invisible
+   * hit area of at least 44×44 CSS px, centred on the visible control, so
+   * compact icon buttons keep their look. Utilities such as `absolute` still
+   * win over the `position: relative` here because they sit in a later layer.
+   */
+  @media (pointer: coarse) {
+    :where(
+      [data-slot="button"],
+      [data-slot="input-group-button"],
+      [data-slot="sidebar-trigger"],
+      [data-slot="sidebar-menu-button"],
+      [data-slot="dialog-close"],
+      [data-slot="sheet-close"],
+      [data-slot="toast-close"],
+      [data-slot="tabs-trigger"],
+      [data-slot="dropdown-menu-trigger"],
+      [data-slot="popover-trigger"],
+      [data-slot="collapsible-trigger"],
+      [data-slot="combobox-trigger"],
+      [data-slot="checkbox"],
+      [data-slot="switch"]
+    ) {
+      position: relative;
+    }
+    :where(
+      [data-slot="button"],
+      [data-slot="input-group-button"],
+      [data-slot="sidebar-trigger"],
+      [data-slot="sidebar-menu-button"],
+      [data-slot="dialog-close"],
+      [data-slot="sheet-close"],
+      [data-slot="toast-close"],
+      [data-slot="tabs-trigger"],
+      [data-slot="dropdown-menu-trigger"],
+      [data-slot="popover-trigger"],
+      [data-slot="collapsible-trigger"],
+      [data-slot="combobox-trigger"],
+      [data-slot="checkbox"],
+      [data-slot="switch"]
+    )::before {
+      content: "";
+      position: absolute;
+      inset-block: min(0px, calc(50% - 22px));
+      inset-inline: min(0px, calc(50% - 22px));
+    }
+  }
+}
+/*
+ * iOS zooms the page when a focused field is smaller than 16px. Text entry on
+ * narrow or touch screens is therefore at least 16px. This rule is unlayered on
+ * purpose so it beats component utilities such as `md:text-sm` (a landscape
+ * phone is wider than `md`) and `NativeSelect`'s `text-sm`. The short-landscape
+ * condition also covers a landscape phone whose browser reports a fine pointer
+ * (and headless browsers without touch emulation); a desktop window that short
+ * merely gets the mobile 16px size.
+ */
+@media (max-width: 767px), (pointer: coarse), (orientation: landscape) and (max-height: 500px) {
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="image"],
+    [type="hidden"]
+  ),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: 16px;
+  }
+}
+/* Safe areas under viewport-fit=cover and a translucent status bar. */
+.app-header {
+  --shell-pad: 1rem;
+  height: calc(3rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+.main-content {
+  --shell-pad: 1rem;
+  padding-bottom: calc(var(--shell-pad) + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .main-content {
+    --shell-pad: 1.5rem;
+  }
+}
+.app-header,
+.main-content {
+  padding-left: max(var(--shell-pad), env(safe-area-inset-left));
+  padding-right: max(var(--shell-pad), env(safe-area-inset-right));
+}
+/* An expanded desktop sidebar already covers the left inset. */
+[data-slot="sidebar"][data-state="expanded"]
+  ~ [data-slot="sidebar-inset"]
+  :is(.app-header, .main-content) {
+  padding-left: var(--shell-pad);
+}
+/* Scrolled content never shows through the translucent status bar. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: var(--background);
+  z-index: 40;
+  pointer-events: none;
+}
+[data-slot="sidebar-inner"],
+[data-slot="sidebar"][data-mobile="true"] {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+[data-slot="sidebar-container"][data-side="left"] [data-slot="sidebar-inner"],
+[data-slot="sidebar"][data-mobile="true"][data-side="left"] {
+  padding-left: env(safe-area-inset-left);
+}
+[data-slot="sidebar-container"][data-side="right"] [data-slot="sidebar-inner"],
+[data-slot="sidebar"][data-mobile="true"][data-side="right"] {
+  padding-right: env(safe-area-inset-right);
+}
+[data-slot="sheet-content"] {
+  overscroll-behavior: contain;
+}
+[data-slot="sheet-content"][data-side="left"] {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+[data-slot="sheet-content"][data-side="right"] {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-right: env(safe-area-inset-right);
+}
+[data-slot="sheet-content"][data-side="bottom"] {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+[data-slot="sheet-content"][data-side="top"] {
+  padding-top: env(safe-area-inset-top);
+}
+[data-slot="sidebar-content"] {
+  overscroll-behavior: contain;
+}
+/*
+ * While the soft keyboard is open the fixed player and selection toolbar step
+ * aside so they never cover the focused field. `visibility` keeps their size
+ * for layout measurements; playback continues.
+ */
+html[data-keyboard="open"] .player-panel,
+html[data-keyboard="open"] .selection-toolbar {
+  visibility: hidden;
+}
 .main-content {
   min-width: 0;
 }
@@ -388,7 +590,7 @@
 .player-panel {
   position: fixed;
   left: calc(var(--sidebar-width, 16rem) + 16px);
-  right: 16px;
+  right: calc(16px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
   z-index: 10;
 }
@@ -396,7 +598,7 @@
   display: none;
 }
 [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] .player-panel {
-  left: 16px;
+  left: calc(16px + env(safe-area-inset-left));
 }
 .player-content {
   display: grid;
@@ -419,7 +621,7 @@
   height: 36px;
 }
 .main-content:has(.player-panel:not([hidden])) {
-  padding-bottom: 140px;
+  padding-bottom: calc(140px + env(safe-area-inset-bottom));
 }
 .inline-edit-form {
   display: flex;
@@ -470,8 +672,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .player-panel {
-    left: 8px;
-    right: 8px;
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
     bottom: calc(8px + env(safe-area-inset-bottom));
   }
   .player-content {
@@ -484,14 +686,14 @@
   }
   .selection-toolbar {
     position: fixed;
-    left: 8px;
-    right: 8px;
-    bottom: calc(var(--selection-player-height, 96px) + 16px);
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    bottom: calc(var(--selection-player-height, 96px) + 16px + env(safe-area-inset-bottom));
     padding: 8px;
     z-index: 10;
   }
   .main-content:has(.selection-toolbar) {
-    padding-bottom: 220px;
+    padding-bottom: calc(220px + env(safe-area-inset-bottom));
   }
   [data-slot="toast-viewport"] {
     bottom: calc(var(--selection-toast-bottom, 160px) + env(safe-area-inset-bottom));
