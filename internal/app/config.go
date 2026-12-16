@@ -13,9 +13,10 @@ import (
 )
 
 type Config struct {
-	Audio           storage.AudioConfig
-	UpdateURL       string
-	UpdateTelemetry bool
+	OIDCAutoLinkIssuer, OIDCAutoLinkClientID string
+	Audio                                    storage.AudioConfig
+	UpdateURL                                string
+	UpdateTelemetry                          bool
 
 	// AllowedOrigins lists explicit additional browser origins; request Host is never trusted.
 	AllowedOrigins                                          []string
@@ -49,6 +50,8 @@ func LoadConfig() (Config, error) {
 		return fallback
 	}
 	c := Config{seedEnv: values, ListenAddr: get("LISTEN_ADDR", "127.0.0.1:8080"), WebDir: get("WEB_DIR", "web/dist"), TempDir: values["TEMP_DIR"], RestoreMode: values["RESTORE_MODE"] == "true", MaxUploadBytes: 2 << 30, TranscriptionConcurrency: 2, PrepareConcurrency: 1, HTTPTimeout: 2 * time.Minute}
+	c.OIDCAutoLinkIssuer = values["OIDC_AUTO_LINK_ISSUER"]
+	c.OIDCAutoLinkClientID = values["OIDC_AUTO_LINK_CLIENT_ID"]
 	c.Audio = storage.AudioConfig{Endpoint: values["S3_ENDPOINT"], Bucket: values["S3_BUCKET"], Region: values["S3_REGION"]}
 	if v := values["S3_WRITE"]; v != "" && v != "true" && v != "false" {
 		return c, errors.New("invalid S3_WRITE")

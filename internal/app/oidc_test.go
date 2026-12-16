@@ -565,3 +565,41 @@ func TestOIDCFirstPasswordRejectsRevokedSession(t *testing.T) {
 		t.Fatal("password changed", err)
 	}
 }
+
+// @use-case docs/feature/accounts/use-case/oidc-login.md#provision
+func TestOIDCTrustedEmailLinksExistingAdminWithSignupClosed(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	const issuer = "https://issuer.example.test/"
+	f.json(t, "PATCH", "/api/v1/admin/oidc", map[string]any{"revision": 1, "enabled": true, "display_name": "Trusted", "issuer_url": issuer, "client_id": "trusted", "client_secret": "test-client-secret"}, 200, "")
+	f.json(t, "PATCH", "/api/v1/admin/registration", map[string]any{"registration_open": false}, 200, "")
+	s, err := readOIDCSettings(ctx, f.db, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow := oidcFlow{Purpose: "login", Revision: s.Revision}
+	login := func(subject, email string, verified bool, want string) {
+		t.Helper()
+		got, err := f.a.finishOIDC(ctx, s, flow, subject, oidcProfile{Email: email, EmailVerified: &verified}, token(), token())
+		if err != nil || got != want {
+			t.Fatalf("got %q %v, want %q", got, err, want)
+		}
+	}
+	const email = "TESTER@example.test"
+	f.a.Config.OIDCAutoLinkIssuer = issuer
+	f.a.Config.OIDCAutoLinkClientID = "other"
+	login("one", email, true, "registration_closed")
+	f.a.Config.OIDCAutoLinkClientID = "trusted"
+	f.a.Config.OIDCAutoLinkIssuer = issuer + "other"
+	login("one", email, true, "registration_closed")
+	f.a.Config.OIDCAutoLinkIssuer = issuer
+	login("one", email, false, "registration_closed")
+	login("one", "new@example.test", true, "registration_closed")
+	login("one", email, true, "")
+	login("two", email, true, "identity_taken")
+	login("one", "other@example.test", false, "")
+	var count int
+	if err := f.db.QueryRow(ctx, `SELECT count(*) FROM users u JOIN user_oidc_identities b ON b.user_id=u.id WHERE u.email='tester@example.test' AND u.role='admin' AND u.password_hash IS NOT NULL AND b.subject='one'`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("wrong binding: %d %v", count, err)
+	}
+}

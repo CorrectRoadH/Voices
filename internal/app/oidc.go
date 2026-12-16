@@ -221,6 +221,32 @@ func (a *App) consumeOIDCFlow(ctx context.Context, r *http.Request) (oidcFlow, s
 	return flow, ""
 }
 
+// The deployment pins the trust decision independently of editable site settings.
+func (a *App) autoLinkOIDC(ctx context.Context, tx pgx.Tx, s oidcSettings, subject, email string) (string, string, error) {
+	if !strings.HasPrefix(s.IssuerURL, "https://") || s.IssuerURL != a.Config.OIDCAutoLinkIssuer || s.ClientID == "" || s.ClientID != a.Config.OIDCAutoLinkClientID {
+		return "", "", nil
+	}
+	var id, status string
+	err := tx.QueryRow(ctx, "SELECT id,status FROM users WHERE email=$1 FOR UPDATE", email).Scan(&id, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if status != "active" {
+		return "", "account_disabled", nil
+	}
+	tag, err := tx.Exec(ctx, "INSERT INTO user_oidc_identities(issuer,subject,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", s.IssuerURL, subject, id)
+	if err != nil {
+		return "", "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", "identity_taken", nil
+	}
+	return id, "", audit(ctx, tx, nil, id, "oidc_identity_linked", map[string]any{"method": "verified_email"})
+}
+
 func (a *App) finishOIDC(ctx context.Context, s oidcSettings, flow oidcFlow, subject string, profile oidcProfile, sid, csrf string) (string, error) {
 	reason := ""
 	err := persistence.Transaction(ctx, a.DB, func(tx pgx.Tx) error {
@@ -298,12 +324,22 @@ func (a *App) finishOIDC(ctx context.Context, s oidcSettings, flow oidcFlow, sub
 				reason = "restore_mode"
 				return nil
 			}
+			email := normalizeEmail(profile.Email)
+			verified := profile.EmailVerified != nil && *profile.EmailVerified && validEmail(email)
+			if verified && flow.Purpose == "login" {
+				userID, reason, err = a.autoLinkOIDC(ctx, tx, current, subject, email)
+				if err != nil || reason != "" {
+					return err
+				}
+				if userID != "" {
+					return insertSession(ctx, tx, userID, sid, csrf)
+				}
+			}
 			if !open {
 				reason = "registration_closed"
 				return nil
 			}
-			email := normalizeEmail(profile.Email)
-			if profile.EmailVerified == nil || !*profile.EmailVerified || !validEmail(email) {
+			if !verified {
 				reason = "verified_email_required"
 				return nil
 			}
