@@ -31,3 +31,7 @@
 ## 构建版本
 
 `voices version` 输出编译时注入的版本号，默认 `dev`，不读取配置或连接数据库。正式镜像的版本号对应发布 tag（去掉 `v` 前缀）。
+
+## 音频运维
+
+`voices audio` 默认预览，`voices audio verify` 全量核验。显式 `voices audio migrate --apply` 复制到 S3 并保留旧块，`voices audio rollback --apply` 在禁用新写入后回切。恢复模式禁止变更。详见[对象存储](feature/stateless-deployment/architecture/s3-audio.md)。

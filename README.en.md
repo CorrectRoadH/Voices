@@ -50,7 +50,7 @@ docker compose pull && docker compose up -d
 
 The Go application includes the voiceprint engine and model: identify a person to build samples for future recordings. Direct execution and `air .` need no additional service or configuration.
 
-All data lives in the `postgres_data` volume. [Back up the database](docs/operations.md#备份与恢复) before upgrading.
+By default, data lives in the `postgres_data` volume. [Back up the database](docs/operations.md#备份与恢复) before upgrading. If you enable [private S3 audio storage](docs/operations.md#启用私有音频桶), back up the bucket together with PostgreSQL.
 
 #### Upgrade to PostgreSQL 19
 

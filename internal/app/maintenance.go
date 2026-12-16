@@ -47,7 +47,10 @@ func (a *App) maintenance(ctx context.Context) error {
 	if err := a.deleteOneRecording(ctx); err != nil {
 		return err
 	}
-	return a.collectBlobs(ctx)
+	if err := a.collectBlobs(ctx); err != nil {
+		return err
+	}
+	return a.Blobs.CollectObjects(ctx)
 }
 func (a *App) cleanupRemote(ctx context.Context) error {
 	var id, tid, provider, kind, remote string

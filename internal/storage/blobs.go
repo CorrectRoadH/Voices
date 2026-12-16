@@ -1,4 +1,4 @@
-// Package storage keeps immutable media chunks and their leases in PostgreSQL.
+// Package storage manages immutable media and PostgreSQL leases.
 package storage
 
 import (
@@ -22,13 +22,21 @@ const ChunkSize = 1048576
 var ErrLease = errors.New("storage lease lost")
 var ErrNotReady = errors.New("media unavailable")
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool        *pgxpool.Pool
+	Objects     Objects
+	WriteS3     bool
+	RestoreMode bool
+	TempDir     string
+}
 type JobFence struct {
 	ID, Owner  string
 	Generation int64
 }
 type Writer struct {
 	store       *Store
+	audio       bool
+	objectKey   string
 	ID, Owner   string
 	Generation  int64
 	Job         *JobFence
@@ -134,6 +142,9 @@ func (w *Writer) heartbeat() {
 }
 func (w *Writer) Close() { w.cancel(); <-w.done }
 func (w *Writer) WriteFrom(ctx context.Context, r io.Reader, max int64) error {
+	if w.audio && w.store.WriteS3 {
+		return w.writeObject(r, max)
+	}
 	hash := sha256.New()
 	buf := make([]byte, ChunkSize)
 	for {
@@ -222,6 +233,12 @@ func (w *Writer) Publish(ctx context.Context, tx pgx.Tx) error {
 	if !valid {
 		return ErrLease
 	}
+	if w.objectKey != "" {
+		if count != 0 || size != 0 {
+			return ErrLease
+		}
+		return publishObject(ctx, tx, w.ID, w.objectKey, w.Size, w.Digest)
+	}
 	if count != w.Count || size != w.Size {
 		return errors.New("blob manifest mismatch")
 	}
@@ -243,6 +260,7 @@ type Reader struct {
 	position                int64
 	buf                     []byte
 	bufOrdinal              int64
+	objectKey               string
 	ctx                     context.Context
 	cancel                  context.CancelFunc
 	done                    chan struct{}
@@ -257,7 +275,7 @@ func (s *Store) Open(ctx context.Context, recording, blob string) (*Reader, erro
 			return err
 		}
 		var state string
-		if err := tx.QueryRow(ctx, "SELECT state,size_bytes FROM blobs WHERE id=$1 FOR UPDATE", blob).Scan(&state, &r.Size); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT state,size_bytes,COALESCE(object_key,'') FROM blobs WHERE id=$1 FOR UPDATE", blob).Scan(&state, &r.Size, &r.objectKey); err != nil {
 			return err
 		}
 		if state != "ready" {
@@ -319,23 +337,42 @@ func (r *Reader) Read(p []byte) (int, error) {
 	}
 	ordinal := r.position / ChunkSize
 	// Validate the lease even when the requested bytes are in the cached chunk.
+	if r.objectKey != "" && r.bufOrdinal >= 0 && r.position >= r.bufOrdinal*ChunkSize && r.position < r.bufOrdinal*ChunkSize+int64(len(r.buf)) {
+		ordinal = r.bufOrdinal
+	}
+	if r.objectKey != "" && ordinal != r.bufOrdinal {
+		if r.store.Objects == nil {
+			return 0, ErrNotReady
+		}
+		if err := r.checkLease(); err != nil {
+			return 0, err
+		}
+		start := ordinal * ChunkSize
+		data, e := r.store.Objects.Range(r.ctx, r.objectKey, start, min(start+4*ChunkSize, r.Size)-1, r.Size)
+		if e != nil {
+			return 0, e
+		}
+		if int64(len(data)) != min(4*ChunkSize, r.Size-start) {
+			return 0, io.ErrUnexpectedEOF
+		}
+		r.buf = data
+		r.bufOrdinal = ordinal
+	}
 	if ordinal != r.bufOrdinal {
 		err = r.store.Pool.QueryRow(r.ctx, "SELECT c.data FROM blob_chunks c JOIN blobs b ON b.id=c.blob_id JOIN blob_read_leases l ON l.blob_id=b.id JOIN recordings r ON r.id=$4 WHERE c.blob_id=$1 AND c.ordinal=$2 AND l.id=$3 AND l.expires_at>clock_timestamp() AND b.state='ready' AND r.state<>'deleting'", r.BlobID, ordinal, r.ID, r.RecordingID).Scan(&r.buf)
 		if err != nil {
 			return 0, err
 		}
+		if int64(len(r.buf)) != min(ChunkSize, r.Size-ordinal*ChunkSize) {
+			return 0, io.ErrUnexpectedEOF
+		}
 		r.bufOrdinal = ordinal
 	} else {
-		var valid bool
-		err = r.store.Pool.QueryRow(r.ctx, "SELECT EXISTS(SELECT 1 FROM blob_read_leases l JOIN recordings r ON r.id=$2 WHERE l.id=$1 AND l.expires_at>clock_timestamp() AND r.state<>'deleting')", r.ID, r.RecordingID).Scan(&valid)
-		if err != nil {
+		if err := r.checkLease(); err != nil {
 			return 0, err
 		}
-		if !valid {
-			return 0, ErrLease
-		}
 	}
-	n := copy(p, r.buf[r.position%ChunkSize:])
+	n := copy(p, r.buf[r.position-r.bufOrdinal*ChunkSize:])
 	r.position += int64(n)
 	return n, nil
 }

@@ -50,7 +50,7 @@ docker compose pull && docker compose up -d
 
 声纹引擎和模型内置于 Go 程序：标识人物后建立声纹，后续录音自动匹配。直接运行或 `air .` 均无需额外服务和配置。
 
-所有数据都在 `postgres_data` 卷里。升级前请[备份数据库](docs/operations.md#备份与恢复)。
+默认数据保存在 `postgres_data` 卷。升级前请[备份数据库](docs/operations.md#备份与恢复)。启用[私有 S3](docs/operations.md#启用私有音频桶) 后，原音与播放副本可存入对象存储，升级前需要联合备份数据库和桶。
 
 #### 升级到 PostgreSQL 19
 

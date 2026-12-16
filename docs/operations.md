@@ -15,6 +15,9 @@
 | MAX_UPLOAD_BYTES | 单文件上限，默认和最大值均为 2147483648 |
 | TRANSCRIPTION_CONCURRENCY | 全实例有效租约上限，默认 2 |
 | PREPARE_CONCURRENCY | 全实例音频准备并发，默认 1 |
+| S3_ENDPOINT / S3_BUCKET / S3_REGION | 可选私有 S3，使用 HTTPS 与路径式寻址，区域默认 us-east-1。所有副本必须一致 |
+| S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY | 应用专用凭据，支持同名 _FILE，文件须在容器内可读 |
+| S3_WRITE | 默认 false，只控制新音频。旧音频始终按各自清单读取 |
 | RESTORE_MODE | 数据库快照恢复首次启动设为 true |
 
 数据库连接与三种服务商密钥支持同名 `_FILE` 变量。值为挂载 secret 文件路径；同一配置不得同时设置值与文件。
@@ -41,9 +44,25 @@
 
 `GET /healthz` 检查数据库连通性，始终位于根路径，不随 PUBLIC_BASE_URL 路径前缀变化。应用日志只记录请求 ID 和错误类别，不记录音频、转写正文、会话 token 或服务商响应正文。
 
+## 启用私有音频桶
+
+1. 先升级所有副本并完成数据库迁移，保持 S3 未配置。运行 `voices audio` 盘点，确认 invalid 为零，执行 `voices audio verify` 校验源音频。预览只查库，校验会建立临时读租约。备份并做隔离恢复。
+2. 创建独立私有桶并开启版本控制。按[权限与备份要求](feature/stateless-deployment/architecture/s3-audio.md)配置专用账号。先在隔离部署验证上传、转码、播放和恢复，再注入连接参数。首次配置会在 audio_target 绑定端点和桶，此后即使关闭写入也要保留连接。不要把凭据放到命令行。
+3. 全部副本就绪后启用 S3_WRITE=true。确认新录音与播放副本可读。在单个副本运行 `voices audio migrate --apply`，临时目录应另留一个最大音频文件的空间。逐份提交，失败可重跑。用 `voices audio` 核对 original 和 playback 的数量与字节，运行 `voices audio verify` 回读全部有效音频。迁移保留原有块。
+4. 回退时先在全部副本关闭 S3_WRITE，再运行 `voices audio rollback --apply`、`voices audio verify`。保留对象连接直到所有旧租约释放和回收结束。只要下列查询有非零项，禁止降级，也禁止移除连接。全部为零后停写、重新校验，确认无旧实例和待处理上传后才可由数据库管理员解除 audio_target 绑定。
+
+```sql
+SELECT (SELECT count(*) FROM blobs WHERE object_key IS NOT NULL) AS s3_blobs,
+       (SELECT count(*) FROM audio_objects) AS outstanding_objects,
+       (SELECT count(*) FROM jobs WHERE kind='prepare' AND state='running') AS preparing,
+       (SELECT count(*) FROM blobs WHERE state='writing') AS writing;
+```
+
+恢复前停止所有写入和回收。独立演练须先隔离生产网络与凭据，在克隆库把 audio_target 的 endpoint 和 bucket 指向演练副本，保持 audio/ 键不变。首次启动使用恢复模式和只读桶凭据，核对所有摘要。冻结记录仅在人工确认对象归属和无活动引用后逐键处理。定期以受限只读账号比对 audio/ 清单与 audio_objects，异常键先核查备份时间和活动上传，不批量删除。
+
 ## 备份与恢复
 
-使用一致性 pg_dump 或 PostgreSQL 物理备份，音频块与业务数据同时保存。单独备份部署参数与服务商 secrets；不备份应用临时目录。
+启用 S3 时遵循[联合备份与恢复](feature/stateless-deployment/architecture/s3-audio.md)。默认使用一致性 pg_dump 或 PostgreSQL 物理备份，音频块与业务数据同时保存。单独备份部署参数与服务商 secrets；不备份应用临时目录。
 
 恢复步骤：
 

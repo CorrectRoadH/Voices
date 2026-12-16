@@ -3,7 +3,7 @@
 ## 范围与技术栈
 
 面向个人日常录音管理的自托管 Web 应用。前端 Vite+、React、TypeScript，组件采用 shadcn/ui + Base UI，后台 Go。
-数据库仅支持 PostgreSQL，保存音频、业务数据、会话和任务。应用实例无持久数据卷，临时文件随时可丢弃。
+数据库仅支持 PostgreSQL，保存音频清单、业务数据、会话和任务。应用实例无持久数据卷，临时文件随时可丢弃。
 
 [产品契约](feature/recording-library/README.md) · [转写契约](feature/transcription/README.md) · [人物契约](feature/people/README.md)
 
@@ -32,14 +32,14 @@ flowchart LR
 - `internal/app/people.go`：人物档案和归档规则；人物归档不级联删除转写。
 - `internal/app/jobs.go`、`job_steps.go` 与 `maintenance.go`：任务领取、租约、恢复、重试和清理。
 - `internal/providers/`：服务商能力、上传、提交、查询、结果归一化与清理。
-- `internal/storage/`：PostgreSQL 音频块、原子发布、范围读取和回收；临时路径由服务生成。
+- `internal/storage/`：音频块和 S3 对象、原子发布、范围读取和回收；临时路径由服务生成。
 - `internal/persistence/`：Go pgx/pgxpool、PostgreSQL 查询与迁移；仓储接口按业务操作定义。
 - `internal/app/app.go`、`auth.go` 与 `queries.go`：HTTP、鉴权和 DTO；OpenAPI 生成客户端类型。
 - `internal/app/accounts.go`、`server_settings.go`、`onboarding.go` 与 `settings.go`：账号与注册开关管理、实例服务器配置、个人转写偏好。
 - `internal/app/avatars.go`：人物头像校验与读取。
 
 生产镜像包含编译好的前端、Go 服务和 FFmpeg/ffprobe。部署需要应用容器与 PostgreSQL；仅数据库需要持久化卷。应用可用有容量限制的临时盘。
-各副本使用一致的部署基础参数，并从数据库读取站点与服务商配置，无需粘性会话。不引入 Redis、消息中间件或对象存储。任务不依赖浏览器在线。静态前端与 API 同源，开发时 Vite+ 代理 API。
+各副本使用一致的部署基础参数，并从数据库读取站点与服务商配置，无需粘性会话。不引入 Redis、消息中间件。任务不依赖浏览器在线。静态前端与 API 同源，开发时 Vite+ 代理 API。
 
 ## 产品界面
 
@@ -103,7 +103,7 @@ SQL 集成测试运行真实 PostgreSQL，不用内存数据库代替。JSONB �
 
 ## 音频存储、上传和发布
 
-音频按固定 1 MiB 分块存入 BYTEA。完整音频可超过单个 bytea 值限制，默认仍限制单文件 2 GiB。
+可选[私有 S3](feature/stateless-deployment/architecture/s3-audio.md)时使用对象发布与读取。默认音频按固定 1 MiB 分块存入 BYTEA。完整音频可超过单个 bytea 值限制，默认仍限制单文件 2 GiB。
 blobs 为对象清单，blob_chunks 为不可变字节块；分块不等同于切分 STT 音频，说话人标签仍属于整次转写。
 所有业务引用必须指向 ready blob，状态在发布事务校验。原始响应使用 transcriptions.raw_response_blob_id，遵循同样规则。
 
@@ -121,14 +121,14 @@ multipart 中的元数据先解析并校验，音频流写入受限临时文件�
 Idempotency-Key 的 request_hash 包含完整内容摘要和规范化元数据；相同键不同内容返回 409，未发布的分块仍按租约回收。
 
 响应前进程崩溃视为上传未确认，客户端可整文件重传；若实际发布已提交，幂等记录或摘要去重返回已有结果。
-不承诺在另一实例继续同一上传连接。已确认录音的后续步骤只依赖数据库，不依赖上传实例的临时文件。
+不承诺在另一实例继续同一上传连接。已确认录音的后续步骤依赖数据库和已配置的对象存储，不依赖上传实例的临时文件。
 
 prepare 任务取得数据库租约后，把 original blob 流式下载到新的临时目录，用 FFmpeg 生成播放副本。
 副本写入新的 writing blob，记录 job_id 和 job_generation；写块和最终发布均验证该任务的当前有效租约。
 发布事务核对录音未删除、任务未失租，再把副本设为 ready、创建 media_assets，并将录音置为 ready。
 同事务依据导入快照创建唯一自动转写任务。重新执行不得覆盖已发布副本；失败保留数据库原件，临时目录可直接丢弃。
 
-原件不可变。转写格式转换也发布独立 blob，不改变音频时间基准；网络上传从数据库分块读取。
+原件不可变。转写格式转换也发布独立 blob，不改变音频时间基准；网络上传按清单从数据库或私有对象存储读取。
 长于模型时长限制的录音可保留，但拒绝该次转写。不自动切分音频，避免隐含改变说话人作用域和拼接语义。
 
 ## 范围读取与回收
@@ -270,7 +270,7 @@ Markdown 标签转义反斜杠、方括号、排版标记与 HTML/实体，换�
 上传文件名仅作展示，正文当文本渲染；不支持任意 URL 音频导入，减少 SSRF 边界。
 日志不包含 API key、会话 token、完整音频和转写正文。远端 API 基址由适配器固定，不允许普通请求覆盖。
 
-业务与音频都在 PostgreSQL，可用一致性 pg_dump 快照或数据库物理备份统一保存；不需要备份应用临时目录。
+启用 S3 时须联合备份。默认业务与音频都在 PostgreSQL，可用一致性 pg_dump 快照或数据库物理备份统一保存；不需要备份应用临时目录。
 数据库角色、部署参数与服务商秘密单独管理。数据库快照回退与普通应用重启必须区别处理。
 恢复前停止所有旧实例，禁止它们重新连接恢复库；首次启动使用 RESTORE_MODE=true，只允许数据核对，不运行任何远端操作。
 该模式在开始接受业务写入前，以事务清空旧读写/任务租约、递增任务代次，并把所有可能产生远端创建或允许重试的转写任务设为 restore_hold，包括 queued、prepared、failed 和 cancelled。

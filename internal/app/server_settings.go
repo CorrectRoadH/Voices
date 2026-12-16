@@ -135,7 +135,13 @@ func NewServer(ctx context.Context, c Config, db *pgxpool.Pool) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(c, db, providers.NewSoniox(c.SonioxKey), providers.NewAssemblyAI(c.AssemblyAIKey), providers.NewElevenLabs(c.ElevenLabsKey), providers.NewOpenAI(c.OpenAISTTBaseURL, c.OpenAISTTKey)), nil
+	a := New(c, db, providers.NewSoniox(c.SonioxKey), providers.NewAssemblyAI(c.AssemblyAIKey), providers.NewElevenLabs(c.ElevenLabsKey), providers.NewOpenAI(c.OpenAISTTBaseURL, c.OpenAISTTKey))
+	a.Blobs.RestoreMode = c.RestoreMode
+	a.Blobs.TempDir = c.TempDir
+	if err := a.Blobs.Configure(ctx, c.Audio); err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 func validConfigURL(value string, originOnly bool) bool {

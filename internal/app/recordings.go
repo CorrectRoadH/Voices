@@ -172,7 +172,7 @@ func (a *App) uploadRecording(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
-		writer, err = a.Blobs.NewWriter(r.Context(), "", nil)
+		writer, err = a.Blobs.NewAudioWriter(r.Context(), "", nil)
 		if err != nil {
 			return err
 		}

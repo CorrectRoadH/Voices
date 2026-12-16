@@ -13,9 +13,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 	"voices/internal/app"
 	"voices/internal/persistence"
+	"voices/internal/storage"
 	"voices/internal/updates"
 )
 
@@ -73,6 +75,13 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if len(os.Args) > 1 && os.Args[1] == "audio" {
+		if err := audioCommand(ctx, cfg, os.Args[2:]); err != nil {
+			slog.Error("audio operation failed", "reason", err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	db, err := persistence.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		slog.Error("database initialization failed; check connectivity and migrations")
@@ -140,4 +149,57 @@ func main() {
 	<-shutdownDone
 	<-updatesDone
 	<-workerDone
+}
+
+func audioCommand(ctx context.Context, c app.Config, args []string) error {
+	mode := "preview"
+	switch {
+	case len(args) == 0:
+	case len(args) == 1 && args[0] == "verify":
+		mode = "verify"
+	case len(args) == 2 && args[1] == "--apply" && (args[0] == "migrate" || args[0] == "rollback"):
+		mode = args[0]
+	default:
+		return fmt.Errorf("usage: voices audio [verify | migrate --apply | rollback --apply]")
+	}
+	db, err := pgxpool.New(ctx, c.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database configuration invalid")
+	}
+	defer db.Close()
+	if mode == "preview" {
+		rows, err := db.Query(ctx, `SELECT a.kind,b.object_key IS NOT NULL,count(*),sum(b.size_bytes)::bigint,
+   count(*) FILTER(WHERE b.sha256 IS NULL OR b.state<>'ready' OR (b.object_key IS NULL AND
+    (x.n<>b.chunk_count OR x.bytes IS DISTINCT FROM b.size_bytes OR x.first<>0 OR x.last<>x.n-1)))
+   FROM media_assets a JOIN blobs b ON b.id=a.blob_id CROSS JOIN LATERAL
+   (SELECT count(*) n,sum(octet_length(data)) bytes,min(ordinal) first,max(ordinal) last FROM blob_chunks WHERE blob_id=b.id) x
+   GROUP BY 1,2 ORDER BY 1,2`)
+		if err != nil {
+			return fmt.Errorf("inventory unavailable; check database and schema")
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind string
+			var obj bool
+			var n, size, bad int64
+			if err = rows.Scan(&kind, &obj, &n, &size, &bad); err != nil {
+				return fmt.Errorf("invalid inventory")
+			}
+			fmt.Printf("%s s3=%t count=%d bytes=%d invalid=%d\n", kind, obj, n, size, bad)
+		}
+		if rows.Err() != nil {
+			return fmt.Errorf("inventory incomplete")
+		}
+		return nil
+	}
+	s := &storage.Store{Pool: db, RestoreMode: c.RestoreMode, TempDir: c.TempDir}
+	if err = s.Configure(ctx, c.Audio); err != nil {
+		return fmt.Errorf("check audio target and credentials")
+	}
+	n, err := s.Transfer(ctx, mode)
+	fmt.Printf("%s completed=%d\n", mode, n)
+	if err != nil {
+		return fmt.Errorf("check mode, leases, storage and checksums before retrying")
+	}
+	return nil
 }

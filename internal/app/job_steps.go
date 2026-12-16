@@ -56,7 +56,7 @@ func (a *App) prepare(ctx context.Context, j job) error {
 		return err
 	}
 	defer f.Close()
-	writer, err := a.Blobs.NewWriter(ctx, j.RecordingID, &storage.JobFence{ID: j.ID, Owner: a.InstanceID, Generation: j.Generation})
+	writer, err := a.Blobs.NewAudioWriter(ctx, j.RecordingID, &storage.JobFence{ID: j.ID, Owner: a.InstanceID, Generation: j.Generation})
 	if err != nil {
 		return err
 	}

@@ -41,6 +41,7 @@ func (a *App) Restore(ctx context.Context) error {
 			"UPDATE voiceprint_execution SET run_id=NULL,lease_until=NULL WHERE id",
 			"UPDATE voiceprint_tasks SET generation=gen_random_uuid(),state='queued',lease_until=NULL,error_code=NULL,updated_at=clock_timestamp() WHERE state='running'",
 			"DELETE FROM blob_read_leases",
+			"UPDATE audio_objects SET state='restore_hold' WHERE state IN ('pending','deleting')",
 			"UPDATE external_calls SET state='interrupted',error_code='interrupted',error_reason='database_restore' WHERE state='running'",
 			"UPDATE transcription_insights SET state='failed',error_code='interrupted',input_json=NULL,llm_config_json=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE state IN ('queued','running')",
 			"UPDATE blobs SET write_generation=write_generation+1,write_lease_until=NULL,writer_id=NULL WHERE state='writing'",
