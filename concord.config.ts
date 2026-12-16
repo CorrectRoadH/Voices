@@ -1,6 +1,7 @@
 import type { ProjectConfig } from 'concord-sdlc/config';
 
 export default {
+  "memory": { "provider": "nmem", "spaceId": "default", "projectLabel": "concord-voices" },
   "testRoots": [
     "internal",
     "web/src",

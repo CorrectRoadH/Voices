@@ -1,7 +1,7 @@
 <!-- BEGIN CONCORD AGENT INSTRUCTIONS -->
 ## Concord
 
-This repository uses Concord-driven development. Product contracts, executable test relationships, and engineering memory stay in repository-owned sources.
+This repository uses Concord-driven development. Product contracts and executable test relationships stay in the repository. Engineering memory lives in Nowledge Mem.
 
 Before planning, implementing, or reviewing governed work:
 
@@ -10,7 +10,7 @@ Before planning, implementing, or reviewing governed work:
 - Use `concord --skill all` only when the complete offline guide is needed.
 - Before changing behavior, read or update the owning Feature, leaf Use Case, documented CLI page, and any required Design. Then run `concord trace gaps --json` to inspect missing explicit code/test relationships before implementation.
 - Write contracts as declarations of intended behavior, constraints, and acceptance. Keep development logs, investigation history, and implementation progress in Memory; product workflows remain valid contract content.
-- Directly edit files under `docs/` and `memory/`, including relations. Use `concord memory search` and `concord issue search` for search. Commands run required steps such as fix verification; run `concord check` before delivery. Do not maintain a manual INDEX.
+- Directly edit files under `docs/`, including relations. Use `concord memory search` and `concord memory show` to read engineering lessons. Write with `nmem m add --space-id default -l concord-voices --stdin`. Keep `memory/` for historical links only. Use `concord issue search` for issues. Commands run required steps such as fix verification; run `concord check` before delivery. Do not maintain a manual INDEX.
 - For remote Issue writes, run remote preview, obtain explicit user agreement to its authorization string (or its action, target, and payload), then remote apply with `--authorize`; never infer authorization from preview success, tool availability, or permissive access.
 - Local issues work without GitHub, Linear, credentials, or connections. Use `concord new issue` for local observations; local operations never authorize remote mutations.
 - Directly edit directory-scoped `concepts.md` and `writing.md`; `concord check` validates them. Keep each concept's term, definition and explanation together; only deprecated names become terminology bans.

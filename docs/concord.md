@@ -32,7 +32,7 @@ concord new feature example --title "示例功能" --pages use-case
 concord template list --json
 ```
 
-`concord new` 创建文档；Spec 正文声明目标和验收，不写实施日志。Memory 仅保留可复用经验，可选 frontmatter 记录 `relations`。Issue 的状态和修复结论遵守 `concord --skill feedback`。远端 Issue 写入必须先预览并取得具体授权，本地操作不授权远端修改。
+`concord new` 创建文档；Spec 正文声明目标和验收，不写实施日志。用 `concord memory search` 检索，用 `nmem m add --space-id default -l concord-voices --stdin` 写入工程经验。仓内 `memory/` 仅保留历史引用。Issue 的状态和修复结论遵守 `concord --skill feedback`。远端 Issue 写入必须先预览并取得具体授权，本地操作不授权远端修改。
 
 ## 实现与测试关系
 
