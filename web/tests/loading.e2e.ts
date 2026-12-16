@@ -146,6 +146,8 @@ test("筛选保留内容、分页刷新全范围、搜索与名称复用、后�
     `${base}/recordings/${fixture("VOICES_LOADING_RID")}/transcriptions/${fixture("VOICES_LOADING_TID")}`,
   );
   await expect(browser.locator("#transcript-search")).toBeVisible();
+  // The search box can render before the initial transcript request starts.
+  await expect(browser.locator('[id^="segment-"]').first()).toBeVisible();
   await browser.evaluate(() => {
     const original = window.fetch.bind(window);
     window.loadingProbe = { requests: [], block: false, fail: false, release: null };
