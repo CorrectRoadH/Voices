@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"net/http"
@@ -117,6 +118,7 @@ func (a *App) patchPerson(w http.ResponseWriter, r *http.Request) error {
 	if builtin != nil {
 		return bad("builtin_person_readonly", "内置人物不可修改或归档")
 	}
+	var item json.RawMessage
 	err = persistence.Transaction(r.Context(), a.DB, func(tx pgx.Tx) error {
 		if err := lockVoiceprintOwner(r.Context(), tx, persistence.UserID(r.Context())); err != nil {
 			return err
@@ -129,17 +131,30 @@ func (a *App) patchPerson(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		tag, err := tx.Exec(r.Context(), "UPDATE people SET display_name=COALESCE($3,display_name),notes=COALESCE($4,notes),archived_at=CASE WHEN $5::boolean IS NULL THEN archived_at WHEN $5 THEN COALESCE(archived_at,clock_timestamp()) ELSE NULL END,is_self=COALESCE($6,is_self),avatar_png=CASE WHEN $7 THEN $8::bytea ELSE avatar_png END,avatar_revision=avatar_revision+CASE WHEN $7 THEN 1 ELSE 0 END,revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 AND revision=$2", r.PathValue("id"), in.Revision, in.DisplayName, in.Notes, in.Archived, in.IsSelf, in.AvatarData.Present, avatar)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
+		err := tx.QueryRow(r.Context(), `
+			WITH updated AS (
+				UPDATE people AS p SET
+					display_name=COALESCE($3,display_name),
+					notes=COALESCE($4,notes),
+					archived_at=CASE WHEN $5::boolean IS NULL THEN archived_at WHEN $5 THEN COALESCE(archived_at,clock_timestamp()) ELSE NULL END,
+					is_self=COALESCE($6,is_self),
+					avatar_png=CASE WHEN $7 THEN $8::bytea ELSE avatar_png END,
+					avatar_revision=avatar_revision+CASE WHEN $7 THEN 1 ELSE 0 END,
+					revision=revision+1,
+					updated_at=clock_timestamp()
+				WHERE id=$1 AND revision=$2
+				RETURNING `+personColumns+`
+			)
+			SELECT row_to_json(updated) FROM updated`,
+			r.PathValue("id"), in.Revision, in.DisplayName, in.Notes, in.Archived, in.IsSelf, in.AvatarData.Present, avatar).Scan(&item)
+		if err == pgx.ErrNoRows {
 			return conflict()
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	return a.getPerson(w, r)
+	writeJSON(w, 200, item)
+	return nil
 }

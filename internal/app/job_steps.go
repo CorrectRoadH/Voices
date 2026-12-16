@@ -288,21 +288,35 @@ func (a *App) publishTranscription(ctx context.Context, j job, result providers.
 		if err := writer.Publish(ctx, tx); err != nil {
 			return err
 		}
+		batch := &pgx.Batch{}
 		labels := map[string]string{}
+		for _, s := range result.Segments {
+			if s.Speaker == nil {
+				continue
+			}
+			if _, ok := labels[*s.Speaker]; ok {
+				continue
+			}
+			id := uuid.NewString()
+			labels[*s.Speaker] = id
+			batch.Queue("INSERT INTO speaker_labels(id,transcription_id,provider_label,display_name) VALUES($1,$2,$3,$4)", id, *j.TranscriptionID, *s.Speaker, "说话人 "+*s.Speaker)
+		}
 		for i, s := range result.Segments {
 			var label any
 			if s.Speaker != nil {
-				lid, ok := labels[*s.Speaker]
-				if !ok {
-					lid = uuid.NewString()
-					labels[*s.Speaker] = lid
-					if _, err := tx.Exec(ctx, "INSERT INTO speaker_labels(id,transcription_id,provider_label,display_name) VALUES($1,$2,$3,$4)", lid, *j.TranscriptionID, *s.Speaker, "说话人 "+*s.Speaker); err != nil {
-						return err
-					}
-				}
-				label = lid
+				label = labels[*s.Speaker]
 			}
-			if _, err := tx.Exec(ctx, "INSERT INTO segments(id,transcription_id,ordinal,start_ms,end_ms,source_text,source_speaker_label_id) VALUES($1,$2,$3,$4,$5,$6,$7)", uuid.NewString(), *j.TranscriptionID, i, s.StartMS, s.EndMS, s.Text, label); err != nil {
+			batch.Queue("INSERT INTO segments(id,transcription_id,ordinal,start_ms,end_ms,source_text,source_speaker_label_id) VALUES($1,$2,$3,$4,$5,$6,$7)", uuid.NewString(), *j.TranscriptionID, i, s.StartMS, s.EndMS, s.Text, label)
+		}
+		if batch.Len() > 0 {
+			br := tx.SendBatch(ctx, batch)
+			for range batch.Len() {
+				if _, err := br.Exec(); err != nil {
+					_ = br.Close()
+					return err
+				}
+			}
+			if err := br.Close(); err != nil {
 				return err
 			}
 		}
