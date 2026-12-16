@@ -93,6 +93,9 @@ func TestAudioS3LocalCLI(t *testing.T) {
 		cmd := exec.CommandContext(ctx, binary, strings.Fields("audio "+args)...)
 		cmd.Dir = t.TempDir()
 		cmd.Env = []string{"DATABASE_URL=" + os.Getenv("TEST_DATABASE_URL"), "PGOPTIONS=-c search_path=" + schema, "S3_ENDPOINT=" + endpoint, "S3_BUCKET=voices-isolated", "S3_ACCESS_KEY_ID=test", "S3_SECRET_ACCESS_KEY=test"}
+		if args == "rollback --apply" {
+			cmd.Env = append(cmd.Env, "S3_WRITE=false")
+		}
 		result, err := cmd.CombinedOutput()
 		if err != nil || !bytes.Contains(result, []byte(want)) {
 			t.Fatalf("%s %v %s", args, err, result)
@@ -119,4 +122,46 @@ func TestAudioS3LocalCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	audioCount(t, f, 0, "SELECT count(*) FROM audio_objects")
+}
+
+// @feature docs/feature/stateless-deployment/architecture/s3-audio.md
+func TestAudioS3DefaultWrites(t *testing.T) {
+	f := setup(t)
+	for _, k := range []string{"S3_ENDPOINT", "S3_BUCKET", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_ACCESS_KEY_ID_FILE", "S3_SECRET_ACCESS_KEY_FILE", "S3_WRITE", "DATABASE_URL_FILE", "RESTORE_MODE"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("DATABASE_URL", os.Getenv("TEST_DATABASE_URL"))
+	start := func() (*App, error) {
+		c, err := LoadConfig()
+		if err != nil {
+			return nil, err
+		}
+		return NewServer(t.Context(), c, f.db)
+	}
+	a, err := start()
+	if err != nil || a.Blobs.Objects != nil || a.Blobs.WriteS3 {
+		t.Fatalf("expected default PostgreSQL: %v", err)
+	}
+	t.Setenv("S3_ENDPOINT", "https://example.test")
+	if _, err := start(); err == nil {
+		t.Fatal("partial connection accepted")
+	}
+	t.Setenv("S3_BUCKET", "voices-test")
+	t.Setenv("S3_ACCESS_KEY_ID", "test")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "test")
+	a, err = start()
+	if err != nil || a.Blobs.Objects == nil || !a.Blobs.WriteS3 {
+		t.Fatalf("configured storage did not enable writes: %v", err)
+	}
+	t.Setenv("S3_WRITE", "false")
+	a, err = start()
+	if err != nil || a.Blobs.Objects == nil || a.Blobs.WriteS3 {
+		t.Fatalf("rollback must preserve reads and stop new S3 writes: %v", err)
+	}
+	t.Setenv("S3_WRITE", "")
+	t.Setenv("RESTORE_MODE", "true")
+	a, err = start()
+	if err != nil || a.Blobs.Objects == nil || a.Blobs.WriteS3 {
+		t.Fatalf("restore must disable S3 writes: %v", err)
+	}
 }

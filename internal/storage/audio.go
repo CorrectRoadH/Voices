@@ -14,7 +14,7 @@ import (
 
 type AudioConfig struct {
 	Endpoint, Bucket, Region, AccessKey, SecretKey string
-	Write                                          bool
+	DisableWrites                                  bool
 }
 
 type Objects interface {
@@ -48,7 +48,7 @@ func (s *Store) Configure(ctx context.Context, c AudioConfig) error {
 		return errors.New("S3 target mismatch")
 	}
 	s.Objects = client
-	s.WriteS3 = c.Write && !s.RestoreMode
+	s.WriteS3 = !c.DisableWrites && !s.RestoreMode
 	return nil
 }
 

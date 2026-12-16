@@ -17,7 +17,7 @@
 | PREPARE_CONCURRENCY | 全实例音频准备并发，默认 1 |
 | S3_ENDPOINT / S3_BUCKET / S3_REGION | 可选私有 S3，使用 HTTPS 与路径式寻址，区域默认 us-east-1。所有副本必须一致 |
 | S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY | 应用专用凭据，支持同名 _FILE，文件须在容器内可读 |
-| S3_WRITE | 默认 false，只控制新音频。旧音频始终按各自清单读取 |
+| S3_WRITE | 配置完整即默认写入 S3。仅回退时显式设为 false，旧音频始终按清单读取 |
 | RESTORE_MODE | 数据库快照恢复首次启动设为 true |
 
 数据库连接与三种服务商密钥支持同名 `_FILE` 变量。值为挂载 secret 文件路径；同一配置不得同时设置值与文件。
@@ -48,8 +48,8 @@
 
 1. 先升级所有副本并完成数据库迁移，保持 S3 未配置。运行 `voices audio` 盘点，确认 invalid 为零，执行 `voices audio verify` 校验源音频。预览只查库，校验会建立临时读租约。备份并做隔离恢复。
 2. 创建独立私有桶并开启版本控制。按[权限与备份要求](feature/stateless-deployment/architecture/s3-audio.md)配置专用账号。先在隔离部署验证上传、转码、播放和恢复，再注入连接参数。首次配置会在 audio_target 绑定端点和桶，此后即使关闭写入也要保留连接。不要把凭据放到命令行。
-3. 全部副本就绪后启用 S3_WRITE=true。确认新录音与播放副本可读。在单个副本运行 `voices audio migrate --apply`，临时目录应另留一个最大音频文件的空间。逐份提交，失败可重跑。用 `voices audio` 核对 original 和 playback 的数量与字节，运行 `voices audio verify` 回读全部有效音频。迁移保留原有块。
-4. 回退时先在全部副本关闭 S3_WRITE，再运行 `voices audio rollback --apply`、`voices audio verify`。保留对象连接直到所有旧租约释放和回收结束。只要下列查询有非零项，禁止降级，也禁止移除连接。全部为零后停写、重新校验，确认无旧实例和待处理上传后才可由数据库管理员解除 audio_target 绑定。
+3. 配置完成后新音频自动写入 S3，无需额外开关。确认新录音与播放副本可读。在单个副本运行 `voices audio migrate --apply`，临时目录应另留一个最大音频文件的空间。逐份提交，失败可重跑。用 `voices audio` 核对 original 和 playback 的数量与字节，运行 `voices audio verify` 回读全部有效音频。迁移保留原有块。
+4. 回退时先在全部副本设置 S3_WRITE=false 并重启，再运行 `voices audio rollback --apply`、`voices audio verify`。保留对象连接直到所有旧租约释放和回收结束。只要下列查询有非零项，禁止降级，也禁止移除连接。全部为零后停写、重新校验，确认无旧实例和待处理上传后才可由数据库管理员解除 audio_target 绑定。
 
 ```sql
 SELECT (SELECT count(*) FROM blobs WHERE object_key IS NOT NULL) AS s3_blobs,

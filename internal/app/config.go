@@ -49,7 +49,7 @@ func LoadConfig() (Config, error) {
 		return fallback
 	}
 	c := Config{seedEnv: values, ListenAddr: get("LISTEN_ADDR", "127.0.0.1:8080"), WebDir: get("WEB_DIR", "web/dist"), TempDir: values["TEMP_DIR"], RestoreMode: values["RESTORE_MODE"] == "true", MaxUploadBytes: 2 << 30, TranscriptionConcurrency: 2, PrepareConcurrency: 1, HTTPTimeout: 2 * time.Minute}
-	c.Audio = storage.AudioConfig{Endpoint: values["S3_ENDPOINT"], Bucket: values["S3_BUCKET"], Region: values["S3_REGION"], Write: values["S3_WRITE"] == "true"}
+	c.Audio = storage.AudioConfig{Endpoint: values["S3_ENDPOINT"], Bucket: values["S3_BUCKET"], Region: values["S3_REGION"]}
 	if v := values["S3_WRITE"]; v != "" && v != "true" && v != "false" {
 		return c, errors.New("invalid S3_WRITE")
 	}
@@ -58,6 +58,11 @@ func LoadConfig() (Config, error) {
 	}
 	if c.Audio.SecretKey, err = configSecret(values, "S3_SECRET_ACCESS_KEY"); err != nil {
 		return c, err
+	}
+	if c.Audio != (storage.AudioConfig{}) {
+		c.Audio.DisableWrites = values["S3_WRITE"] == "false"
+	} else if values["S3_WRITE"] == "true" {
+		return c, errors.New("S3_WRITE requires an S3 connection")
 	}
 	c.DatabaseURL, err = configSecret(values, "DATABASE_URL")
 
