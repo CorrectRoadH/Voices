@@ -48,7 +48,7 @@
     "vite-plus": "1.7.0"
   },
   "engines": {
-    "node": "^22.22.3 || >=24.11.0"
+    "node": ">=26.15.1 <27"
   },
   "packageManager": "pnpm@12.21.0"
 }
