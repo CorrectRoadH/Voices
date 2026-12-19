@@ -36,7 +36,7 @@ Go 与 Vite+ 使用 setup action 内置缓存，浏览器仅关联 web 锁文件
 
 Chromium 下载目录按系统、架构和 web 锁文件缓存；仍执行引擎自带安装命令以校验所需版本并安装系统库。缓存恢复与下载的实际收益通过 Actions 步骤耗时比较，不预先承诺加速比例。Actions 引用采用核实过的最新稳定补丁版本；已有 SHA 固定引用保留固定方式并标明对应版本。Vite+ 版本继续遵守本仓库工具链约定。
 
-纯 README、Markdown 文档、memory 与代理说明的 main push 通过 paths 过滤；`docs/api/**`、`docs/release-package.txt` 等构建输入必须触发。PR 始终创建工作流，使用 Git base/head 的完整变更路径判断是否需要静态检查；文件重命名同时检查旧、新路径。纯文档 PR 跳过静态检查并完成 `CI required`。分支保护应要求 `CI required`；该汇总仅在路径检查成功且所有必需任务成功时通过，取消、失败或意外跳过均失败。应用发版和 Worker 手动部署的完整验收忽略路径过滤。
+纯 README、Markdown 文档与代理说明的 main push 通过 paths 过滤；`docs/api/**`、`docs/release-package.txt` 等构建输入必须触发。PR 始终创建工作流，使用 Git base/head 的完整变更路径判断是否需要静态检查；文件重命名同时检查旧、新路径。纯文档 PR 跳过静态检查并完成 `CI required`。分支保护应要求 `CI required`；该汇总仅在路径检查成功且所有必需任务成功时通过，取消、失败或意外跳过均失败。应用发版和 Worker 手动部署的完整验收忽略路径过滤。
 
 ### 工具链入口
 

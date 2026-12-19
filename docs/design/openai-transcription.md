@@ -44,7 +44,7 @@ LLM 模型发现由[已采用的接口契约](../feature/accounts/api.md#llm-模
 
 ## 审查
 
-原生 Codex / GPT-6.1 Sol 独立审查发现三项恢复与风险确认缺口；下节修订已复核收敛。实际行为验收见工程 Memory。
+独立审查发现的三项恢复与风险确认缺口已由下节约束收敛。
 
 ## 审查修订后的精确约束
 
@@ -57,4 +57,4 @@ LLM 模型发现由[已采用的接口契约](../feature/accounts/api.md#llm-模
 - 发送前本地格式、文件大小及选项验证不消耗许可；worker 读取音频后先检查，再 fenced CAS。30m 仅限制 HTTP 子 context，保持父 context 用于失败落库；reader 在 HTTP 返回后关闭，publish 仍通过 fence。
 - 官方文档截至 2026-11-09 声明指定模型计划于 2027-02-26 停用；本轮保留用户指定模型，不擅自替换。
 
-审查记录保存于 memory/openai-direct-stt-implementation.md；三项 P1 由上述持久隔离、恢复 auto dedupe、新版本统一风险判据解决，原 Review 已复核通过三项 P1。调用日志采用固定 direct_* 白名单并映射 failed，不自动重放；transcribe/openai 筛选枚举同步扩展。
+调用日志采用固定 direct_* 白名单并映射 failed，不自动重放；transcribe/openai 筛选枚举同步扩展。

@@ -1,6 +1,6 @@
 # 使用 Concord 开发 Voices
 
-Concord 连接产品契约、源码实现标记、测试标记和工程经验，落实[产品契约原则](taste.md#t-3)。使用前运行 `concord --skill`，按任务读取 `document`、`code`、`test`、`memory` 或 `trace` 等主题；命令参数以当前安装版本的 `--help` 为准。
+Concord 连接产品契约、源码实现标记与测试标记，落实[产品契约原则](taste.md#t-3)。使用前运行 `concord --skill`，按任务读取 `document`、`code`、`test`、`trace` 或 `feedback` 等主题；命令参数以当前安装版本的 `--help` 为准。
 
 ## 文档归属
 
@@ -9,7 +9,7 @@ Concord 连接产品契约、源码实现标记、测试标记和工程经验，
 - [Roadmap](roadmap/README.md) 保存尚未采用的方向。
 - [Design](design/README.md) 每个待决取舍占一个 Markdown 文件；定案后规则归入 Spec，删除 Design。
 - [技术参考](guides/README.md) 保存外部资料依据。
-- [Memory](../memory/README.md) 保存可复用经验；缺陷与待调查观察归 [Issue](issues/README.md)。
+- 缺陷与待调查观察归 [Issue](issues/README.md)。
 
 Spec 没有 frontmatter。仓库相对路径是身份，正文唯一的一级标题是名称。Feature、Engineering、Roadmap 包内页面使用 README、use-case、cli、library、api、format、ui、performance、architecture、data-model 等固定种类。architecture 与 data-model 描述内部实现，其余页面描述可观察行为。
 
@@ -25,14 +25,12 @@ Spec 没有 frontmatter。仓库相对路径是身份，正文唯一的一级标
 
 ```sh
 concord list --json
-concord list memory --json
-concord memory search "任务恢复" --json
 concord show docs/feature/accounts/README.md --json
 concord new feature example --title "示例功能" --pages use-case
 concord template list --json
 ```
 
-`concord new` 创建文档；Spec 正文声明目标和验收，不写实施日志。用 `concord memory search` 检索，用 `nmem m add --space-id default -l concord-voices --stdin` 写入工程经验。仓内 `memory/` 仅保留历史引用。Issue 的状态和修复结论遵守 `concord --skill feedback`。远端 Issue 写入必须先预览并取得具体授权，本地操作不授权远端修改。
+`concord new` 创建文档；Spec 正文声明目标和验收，不写实施日志。Issue 的状态和修复结论遵守 `concord --skill feedback`。远端 Issue 写入必须先预览并取得具体授权，本地操作不授权远端修改。
 
 ## 实现与测试关系
 

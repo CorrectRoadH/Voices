@@ -14,5 +14,10 @@ export default {
     "scripts",
     "web/src",
     "update-worker/src"
-  ]
+  ],
+  "memory": {
+    "provider": "nmem",
+    "spaceId": "default",
+    "projectLabel": "concord-voices"
+  }
 } as const satisfies ProjectConfig;

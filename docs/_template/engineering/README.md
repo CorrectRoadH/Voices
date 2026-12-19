@@ -1,6 +1,6 @@
 # Your title
 
-Engineering declares one capability maintainers need to develop this repository, such as build, testing, or performance measurement. It uses the same page kinds as a Feature; see `docs/document-model.md`. Keep execution logs and delivery progress in Concord Memory rather than this page.
+Engineering declares one capability maintainers need to develop this repository, such as build, testing, or performance measurement. It uses the same page kinds as a Feature; see `docs/document-model.md`. Do not record execution logs or delivery progress on this page.
 
 Define local terms in this directory's `concepts.md` and scoped writing policy in `writing.md`; `concord check` validates both.
 
