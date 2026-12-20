@@ -176,6 +176,7 @@ jobs:
           if [ -f /etc/apt/apt-mirrors.txt ]; then
             sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           fi
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources
       - name: Install media dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: vp -C web install --frozen-lockfile
