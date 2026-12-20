@@ -76,7 +76,7 @@ test(
     await agent.act("进入我的账号，将界面主题设为深色。");
     await browser.goto(`${base}/recordings/${rid}/transcriptions/${tid}`);
     await browser.setViewport({ width: 390, height: 844 });
-    await agent.act("打开手机界面的目录面板，切换到摘要页，重新生成摘要一次，等待完成。");
+    await agent.act("点击页面底部的「目录」按钮打开手机目录浮层，在浮层中切换到摘要标签，重新生成摘要一次，等待完成。");
     await expect(
       browser.locator("[data-slot=popover-content]").getByRole("button", { name: "查看完整摘要" }),
     ).toBeVisible();
@@ -102,7 +102,7 @@ test(
       true,
     );
     await app.screenshot("手机深色目录");
-    await agent.act("进入站点概览页面。");
+    await agent.act("打开导航并进入站点概览页面，确认页面显示站点概览内容。");
     await expect(screen.getByText(/数据库可查询 ·/)).toBeVisible();
     expect(await browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
