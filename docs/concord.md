@@ -36,7 +36,7 @@ concord template list --json
 
 源码使用 `@concord-file`、`@concord-code` 或成对的 `@concord-begin` / `@concord-end`，紧接 `@concord-implements <Spec路径>`。测试使用 `@feature` 或 `@use-case`，必要时指向具体步骤 anchor；回归测试用 `@issue` 指向 Issue。
 
-`concord.config.ts` 保留独立的测试根、源码根及 `vp run check` command runner。当前源码自动扫描 JS/TS；Go 测试标记可读取，Go 实现符号分析需要显式语言服务配置，不能把未扫描当成没有实现。
+`concord.config.ts` 声明独立的测试根、源码根与 `nmem` 工程记忆配置（`spaceId: "default"`、`projectLabel: "concord-voices"`）。当前源码自动扫描 JS/TS；Go 测试标记可读取，Go 实现符号分析需要显式语言服务配置，不能把未扫描当成没有实现。
 
 ```sh
 concord check --json
