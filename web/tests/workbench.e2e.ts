@@ -24,7 +24,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
   await expect(
     screen.getByText("所选语言不在模型支持范围内，请调整语言或模型。", { exact: true }),
   ).toBeVisible();
-  await expect(screen.getByRole("button", { name: /开始导入/ })).toBeDisabled();
+  await expect(screen.getByRole("button", { name: "开始导入", exact: true })).toBeDisabled();
   await expect(screen.getByLabel("语言代码")).toHaveValue("invalid-language");
   expect(invalidUploads, "无效选项应在发出上传请求前被拒绝").toBe(0);
   await browser.unroute("**/api/v1/recordings");
@@ -33,7 +33,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
   await agent.act("打开刚导入的 browser-meeting 录音详情。");
   const first = browser.locator('[id^="segment-"]').first();
   await expect(first).toBeVisible({ timeout: 30000 });
-  await expect(screen.getByText("请先配置 LLM")).toBeVisible();
+  await expect(screen.getByText("请先配置 LLM", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", { name: "生成摘要与目录" })).toHaveCount(0);
   const segmentId = (await first.getAttribute("id"))!.replace("segment-", "");
   const detailUrl = await browser.url();
@@ -61,7 +61,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
     "备注草稿",
   );
   // datetime-local 由浏览器精确设置，避免模型误解秒或时区。
-  await screen.getByRole("button", { name: "编辑开始时间" }).click();
+  await screen.getByRole("button", { name: "编辑开始时间", exact: true }).click();
   await screen.getByLabel("录音开始时间").fill("2026-10-18T10:20:30");
   await agent.act("保存已填写的录音开始时间。");
   await expect(browser.locator(`#segment-${segmentId} .message-time`)).toHaveAttribute(
@@ -111,7 +111,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
   ).toBe(true);
 
   await agent.act("打开人物列表，进入新建批量人物详情，将其标记为本人。");
-  await expect(screen.getByRole("button", { name: "取消本人" })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "取消本人", exact: true })).toBeVisible();
   await agent.act("打开编辑人物窗口，等待选择头像文件。");
   const directory = await mkdtemp(join(tmpdir(), "voices-e2e-avatar-"));
   try {
@@ -127,7 +127,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
     await writeFile(path, Buffer.from(image, "base64"));
     await screen.getByLabel("头像").setInputFiles(path);
     await agent.act("保存当前人物资料和已选择的头像。");
-    await expect(browser.locator("[data-slot=avatar-image]").first()).toBeVisible();
+    await expect(browser.locator("main [data-slot=avatar-image]")).toBeVisible();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -149,7 +149,9 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
   await agent.act("打开第一段浏览器校正 [保留]。的更多操作菜单，选择复制引用。");
   const manual = screen.getByRole("dialog", { name: "手动复制", exact: true });
   await expect(manual).toBeVisible();
-  const citation = await manual.getByRole("textbox").inputValue();
+  const citation = await manual
+    .getByRole("textbox", { name: "引用内容", exact: true })
+    .inputValue();
   expect(citation).toContain("浏览器校正 \\[保留\\]。");
   const referenceCode = citation.match(/\/q\/([A-Za-z0-9_-]{12})\)/)?.[1];
   expect(referenceCode).toBeTruthy();
@@ -189,7 +191,7 @@ test(workbenchTitle, { timeout: 12 * 60_000 }, async ({ app, agent, browser, scr
   ).toBe(true);
   await agent.act("打开录音信息里的版本与导出。");
   const download = await browser.waitForDownload(() =>
-    screen.getByRole("button", { name: "TXT" }).click(),
+    screen.getByRole("button", { name: "TXT", exact: true }).click(),
   );
   expect(await readFile(download.absolutePath, "utf8"), "导出应包含校正后的正文").toContain(
     "浏览器校正 [保留]。",

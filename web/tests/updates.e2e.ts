@@ -23,13 +23,13 @@ test("管理员检查更新、公告与窄屏展示", async ({ app, agent, brows
   await agent.act("展开版本更新日志。");
   await expect(
     screen
-      .getByRole("dialog")
+      .getByRole("dialog", { name: "版本更新日志", exact: true })
       .getByText("Release notes <img src=x onerror=alert(1)>", { exact: true }),
   ).toBeVisible();
   await expect(browser.locator("[role=dialog] img")).toHaveCount(0);
   await app.screenshot("更新页面");
   await browser.setViewport({ width: 390, height: 844 });
-  await expect(screen.getByRole("dialog")).toBeVisible();
+  await expect(screen.getByRole("dialog", { name: "版本更新日志", exact: true })).toBeVisible();
   expect(await browser.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
     true,
   );

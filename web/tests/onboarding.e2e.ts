@@ -36,11 +36,15 @@ test(
     await login(agent, "SetupAdmin", "123456");
     await expect(screen.getByRole("heading", { name: "初始化站点", exact: true })).toBeVisible();
     await agent.act("测试 LLM 连接一次；无论成功还是失败都停止，不重试、不修改配置。");
-    await expect(screen.getByText(/LLM 测试失败/).first()).toBeVisible();
+    await expect(browser.locator("main").getByText(/LLM 测试失败/)).toBeVisible();
     await expect(
       screen.getByRole("button", { name: "完成站点初始化", exact: true }),
     ).toBeDisabled();
-    await browser.locator("[data-slot=toast-close]").click();
+    await browser
+      .locator("[data-slot=toast][data-type=error]")
+      .filter({ hasText: "LLM 测试失败" })
+      .getByRole("button", { name: "关闭提示", exact: true })
+      .click();
     await agent.act("获取 LLM 模型列表一次，暂不选择模型。");
     await screen.getByPlaceholder("选择或填写模型 ID", { exact: true }).click();
     await expect(screen.getByRole("option")).toHaveCount(1);
@@ -192,7 +196,7 @@ test(
     });
     // 故障注入只点击一次，禁止模型自行重试掩盖失败状态。
     await skip.click();
-    await expect(screen.getByText(/网络连接中断或请求超时/).first()).toBeVisible();
+    await expect(browser.locator("main").getByText(/网络连接中断或请求超时/)).toBeVisible();
     await expect(skip).toBeEnabled();
     expect(attempts).toBe(1);
     expect((await (await api(browser, "/auth/status")).json()).site_setup_completed).toBe(false);

@@ -47,7 +47,7 @@ test("获取模型、手动输入、失败脱敏与过期请求隔离", async ({
     "saved",
   );
   await expect(screen.getByText("数据库配置已在当前实例生效", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", { name: "清除 LLM 密钥" })).toBeVisible();
+  await expect(screen.getByRole("button", { name: "清除 LLM 密钥", exact: true })).toBeVisible();
   await agent.act(
     "把 LLM Base URL 改为 {url}、API Key 填为 browser-model-key，等待自动保存，不获取模型。",
     { params: { url: remote + "/v2" } },
